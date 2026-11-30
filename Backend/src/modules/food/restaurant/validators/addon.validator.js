@@ -30,9 +30,15 @@ const addonContentSchema = z.object({
 });
 
 /** Create takes a flat body, so foodIds rides along with the content here. */
+const optionFields = {
+    isDefault: z.boolean().optional(),
+    sortOrder: z.coerce.number().int().min(0).max(999).optional()
+};
+
 const addonPayloadSchema = addonContentSchema.extend({
     foodIds: foodIdsSchema,
-    group: groupSchema
+    group: groupSchema,
+    ...optionFields
 });
 
 const listSchema = z.object({
@@ -49,7 +55,8 @@ const updateSchema = z.object({
     isAvailable: z.boolean().optional(),
     // Top-level: re-linking an add-on to menu items does not need re-approval.
     foodIds: foodIdsSchema,
-    group: groupSchema
+    group: groupSchema,
+    ...optionFields
 });
 
 export const validateAddonListQuery = (query) => {
