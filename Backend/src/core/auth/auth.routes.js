@@ -2,6 +2,7 @@ import express from 'express';
 import {
     requestUserOtpController,
     verifyUserOtpController,
+    googleLoginUserController,
     adminLoginController,
     refreshTokenController,
     requestRestaurantOtpController,
@@ -37,6 +38,7 @@ const verifyLimiters = [authIpCeilingRateLimiter, authVerifyRateLimiter];
 // User OTP login
 router.post('/user/request-otp', ...requestOtpLimiters, requestUserOtpController);
 router.post('/user/verify-otp', ...verifyLimiters, verifyUserOtpController);
+router.post('/user/google-login', ...verifyLimiters, googleLoginUserController);
 
 // Restaurant OTP login
 router.post('/restaurant/request-otp', ...requestOtpLimiters, requestRestaurantOtpController);

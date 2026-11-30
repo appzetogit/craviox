@@ -1,6 +1,7 @@
 import {
   requestUserOtp,
   verifyUserOtpAndLogin,
+  googleLoginUser,
   adminLogin,
   refreshAccessToken,
   requestRestaurantOtp,
@@ -15,6 +16,7 @@ import {
   resetAdminPasswordWithOtp,
 } from "./auth.service.js";
 import { validateUserOtpRequestDto } from "../../dtos/auth/userOtpRequest.dto.js";
+import { validateGoogleLoginDto } from "../../dtos/auth/googleLogin.dto.js";
 import { validateUserOtpVerifyDto } from "../../dtos/auth/userOtpVerify.dto.js";
 import { validateAdminLoginDto } from "../../dtos/auth/adminLogin.dto.js";
 import { validateRestaurantOtpRequestDto } from "../../dtos/auth/restaurantOtpRequest.dto.js";
@@ -44,7 +46,7 @@ export const requestUserOtpController = async (req, res, next) => {
 
 export const verifyUserOtpController = async (req, res, next) => {
   try {
-    const { phone, otp, ref, fcmToken, platform, name } = validateUserOtpVerifyDto(
+    const { phone, otp, ref, fcmToken, platform, name, googleToken } = validateUserOtpVerifyDto(
       req.body,
     );
     const result = await verifyUserOtpAndLogin(
@@ -54,8 +56,19 @@ export const verifyUserOtpController = async (req, res, next) => {
       fcmToken,
       platform,
       name,
+      googleToken,
     );
     return sendResponse(res, 200, "Login successful", result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const googleLoginUserController = async (req, res, next) => {
+  try {
+    const { idToken, fcmToken, platform } = validateGoogleLoginDto(req.body);
+    const result = await googleLoginUser(idToken, fcmToken, platform);
+    return sendResponse(res, 200, result.needsPhone ? "Verify your phone to continue" : "Login successful", result);
   } catch (error) {
     next(error);
   }

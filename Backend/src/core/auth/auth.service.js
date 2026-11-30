@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import ms from "ms";
 import { createOrUpdateOtp, verifyOtp } from "../otp/otp.service.js";
+import jwt from "jsonwebtoken";
+import admin from "../../config/firebase.js";
 import { signAccessToken, signRefreshToken } from "./token.util.js";
 import { ValidationError, AuthError } from "./errors.js";
 import { config } from "../../config/env.js";
@@ -100,6 +102,99 @@ export const requestUserOtp = async (phone) => {
   return shouldExposeOtp ? { otp } : {};
 };
 
+const GOOGLE_LINK_TTL = "15m";
+
+/** Short-lived proof that a Google identity was verified, handed to the app so
+ *  it can finish with a phone OTP. Signed with the access secret + a purpose
+ *  claim, so it cannot be used as an access token. */
+const signGoogleLinkToken = (claims) =>
+  jwt.sign({ ...claims, purpose: "google-link" }, config.jwtAccessSecret, {
+    expiresIn: GOOGLE_LINK_TTL,
+  });
+
+const readGoogleLinkToken = (token) => {
+  try {
+    const c = jwt.verify(token, config.jwtAccessSecret);
+    if (c.purpose !== "google-link" || !c.uid) throw new Error("bad purpose");
+    return c;
+  } catch {
+    throw new AuthError("Google session expired. Please sign in with Google again.");
+  }
+};
+
+/** Attaches the Google uid to the account and fills blank profile fields. A
+ *  uid already owned by a different account is refused, never moved. */
+const linkGoogle = async (userDoc, google) => {
+  if (userDoc.googleUid && userDoc.googleUid !== google.uid) {
+    throw new AuthError("This phone number is linked to a different Google account.");
+  }
+  const owner = await prisma.foodUser.findUnique({ where: { googleUid: google.uid } });
+  if (owner && owner.id !== userDoc.id) {
+    throw new AuthError("This Google account is already linked to another phone number.");
+  }
+  const patch = {};
+  if (!userDoc.googleUid) patch.googleUid = google.uid;
+  if (!userDoc.email && google.email) patch.email = google.email;
+  if (!userDoc.profileImage && google.picture) patch.profileImage = google.picture;
+  return Object.keys(patch).length
+    ? prisma.foodUser.update({ where: { id: userDoc.id }, data: patch })
+    : userDoc;
+};
+
+/**
+ * Google sign-in for customers. A known Google uid logs straight in; a new one
+ * gets `needsPhone` plus a link token, because every account is keyed by a
+ * verified phone number — the app then runs the normal OTP flow and passes the
+ * token to verify-otp, which links the two.
+ */
+export const googleLoginUser = async (idToken, fcmToken, platform) => {
+  let decoded;
+  try {
+    decoded = await admin.auth().verifyIdToken(idToken);
+  } catch (e) {
+    logger?.warn?.({ err: e }, "Google idToken rejected");
+    throw new AuthError("Google sign-in failed. Please try again.");
+  }
+  if (decoded.firebase?.sign_in_provider !== "google.com") {
+    throw new AuthError("Google sign-in failed. Please try again.");
+  }
+
+  let userDoc = await prisma.foodUser.findUnique({ where: { googleUid: decoded.uid } });
+  if (!userDoc) {
+    return {
+      needsPhone: true,
+      googleToken: signGoogleLinkToken({
+        uid: decoded.uid,
+        email: decoded.email_verified ? decoded.email || "" : "",
+        name: decoded.name || "",
+        picture: decoded.picture || "",
+      }),
+      email: decoded.email || "",
+      name: decoded.name || "",
+    };
+  }
+
+  if (userDoc.isActive === false) {
+    throw new AuthError("Your account has been deactivated. Please contact support.");
+  }
+  if (fcmToken) {
+    await saveLoginFcmToken({ ownerType: ROLES.USER, ownerId: userDoc.id, fcmToken, platform, ownerDoc: userDoc });
+  }
+
+  const payload = {
+    userId: userDoc.id,
+    role: userDoc.role || "USER",
+    tokenVersion: await bumpTokenVersion(prisma.foodUser, userDoc.id),
+  };
+  const accessToken = signAccessToken(payload);
+  const refreshToken = signRefreshToken(payload);
+  const expiresAt = new Date(Date.now() + ms(config.jwtRefreshExpiresIn || "7d"));
+  await prisma.foodRefreshToken.create({
+    data: { userId: userDoc.id, token: refreshToken, expiresAt },
+  });
+  return { needsPhone: false, accessToken, refreshToken, user: userDoc, isNewUser: false };
+};
+
 export const verifyUserOtpAndLogin = async (
   phone,
   otp,
@@ -107,12 +202,17 @@ export const verifyUserOtpAndLogin = async (
   fcmToken,
   platform,
   name,
+  googleToken,
 ) => {
   const result = await verifyOtp(phone, otp);
 
   if (!result.valid) {
     throw new AuthError(result.reason || "OTP verification failed");
   }
+
+  // Present only when the customer started with "Continue with Google".
+  const google = googleToken ? readGoogleLinkToken(googleToken) : null;
+  if (google && !name && google.name) name = google.name.slice(0, 100);
 
   let userDoc = await prisma.foodUser.findUnique({ where: { phone } });
 
@@ -140,6 +240,8 @@ export const verifyUserOtpAndLogin = async (
       userDoc = await prisma.foodUser.update({ where: { id: userDoc.id }, data: patch });
     }
   }
+
+  if (google) userDoc = await linkGoogle(userDoc, google);
 
   // Block login for deactivated users
   if (userDoc.isActive === false) {

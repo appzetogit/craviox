@@ -584,6 +584,10 @@ model FoodUser {
   email        String?
   profileImage String  @default("")
 
+  /// Firebase uid of the linked Google account, set when the customer signs in
+  /// with Google and verifies their phone. Null for phone-only accounts.
+  googleUid String? @unique @db.VarChar(128)
+
   fcmTokens      String[]
   fcmTokenMobile String[]
 
