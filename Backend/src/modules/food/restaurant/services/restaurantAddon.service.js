@@ -87,6 +87,32 @@ async function nameIsTaken(restaurantId, name, exceptId = null) {
     return candidates.some((a) => String(a.draft?.name || '').trim().toLowerCase() === target);
 }
 
+/**
+ * Default-option rule for one group. `siblings` = the OTHER live add-ons of the
+ * same restaurant+groupName ({id, isDefault}). Single-select (max 1): the new
+ * default replaces the old (returns ids to clear). Multi: any number of
+ * defaults up to maxSelect, else error.
+ */
+export function planDefaults(siblings, maxSelect) {
+    const defaults = siblings.filter((s) => s.isDefault).map((s) => s.id);
+    if (maxSelect <= 1) return { clearIds: defaults };
+    if (defaults.length + 1 > maxSelect) {
+        throw new ValidationError(`At most ${maxSelect} default options are allowed in this group`);
+    }
+    return { clearIds: [] };
+}
+
+async function applyDefaultRule(rid, id, groupName, maxSelect) {
+    const siblings = await prisma.foodAddon.findMany({
+        where: live({ restaurantId: rid, groupName, ...(id ? { id: { not: id } } : {}) }),
+        select: { id: true, isDefault: true },
+    });
+    const { clearIds } = planDefaults(siblings, maxSelect);
+    if (clearIds.length) {
+        await prisma.foodAddon.updateMany({ where: { id: { in: clearIds } }, data: { isDefault: false } });
+    }
+}
+
 const cleanImages = (images) =>
     (Array.isArray(images) ? images : []).filter(Boolean).slice(0, MAX_IMAGES);
 
@@ -106,7 +132,7 @@ const serializeContent = (content) => {
     };
 };
 
-const serializeAddon = (a) => {
+export const serializeAddon = (a) => {
     if (!a) return null;
     const draft = a.draft || {};
     const foodIds = Array.isArray(a.foodIds) ? a.foodIds : [];
@@ -129,6 +155,8 @@ const serializeAddon = (a) => {
             maxSelect: a.groupMaxSelect || 1,
             sortOrder: a.groupSortOrder || 0,
         },
+        isDefault: a.isDefault === true,
+        sortOrder: a.sortOrder || 0,
         // Draft fields (what the restaurant edits), flattened for the editor.
         ...serializeContent(draft),
         // Published snapshot (what the user app sees).
@@ -197,16 +225,23 @@ export async function createRestaurantAddon(restaurantId, body = {}, { byAdmin =
         images: cleanImages(body.images),
     };
 
+    const groupName = String(body?.group?.name || '').trim();
+    const groupMaxSelect = Number(body?.group?.maxSelect) || 1;
+    const isDefault = body?.isDefault === true;
+    if (isDefault) await applyDefaultRule(rid, null, groupName, groupMaxSelect);
+
     const addon = await prisma.foodAddon.create({
         data: {
             restaurantId: rid,
             draft,
             published: byAdmin ? draft : undefined,
             foodIds,
-            groupName: String(body?.group?.name || '').trim(),
+            groupName,
             groupMinSelect: Number(body?.group?.minSelect) || 0,
-            groupMaxSelect: Number(body?.group?.maxSelect) || 1,
+            groupMaxSelect,
             groupSortOrder: Number(body?.group?.sortOrder) || 0,
+            isDefault,
+            sortOrder: Number(body?.sortOrder) || 0,
             approvalStatus: byAdmin ? 'approved' : 'pending',
             requestedAt: new Date(),
             ...(byAdmin ? { approvedAt: new Date() } : {}),
@@ -253,6 +288,20 @@ export async function updateRestaurantAddon(restaurantId, addonId, updateDto = {
         data.groupMinSelect = Number(g.minSelect) || 0;
         data.groupMaxSelect = Number(g.maxSelect) || 1;
         data.groupSortOrder = Number(g.sortOrder) || 0;
+    }
+
+    if (updateDto?.isDefault !== undefined) data.isDefault = updateDto.isDefault === true;
+    if (updateDto?.sortOrder !== undefined) data.sortOrder = Number(updateDto.sortOrder) || 0;
+
+    // Re-check the default rule against the effective group whenever the add-on
+    // is (still) a default and its default flag or group changed.
+    const effDefault = data.isDefault ?? existing.isDefault;
+    if (effDefault && (data.isDefault !== undefined || updateDto?.group !== undefined)) {
+        await applyDefaultRule(
+            rid, id,
+            data.groupName ?? existing.groupName,
+            data.groupMaxSelect ?? existing.groupMaxSelect,
+        );
     }
 
     if (updateDto?.draft) {

@@ -1764,6 +1764,10 @@ model FoodAddon {
   /// 1 renders radio buttons, >1 renders checkboxes capped at this count.
   groupMaxSelect Int    @default(1)
   groupSortOrder Int    @default(0)
+  /// Pre-selected option in its group (one per single-select group).
+  isDefault      Boolean @default(false)
+  /// Option display order within its group.
+  sortOrder      Int     @default(0)
 
   /// { name, description, foodType, price, image, images } — what the restaurant
   /// edits and admin approves.

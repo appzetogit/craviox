@@ -45,6 +45,47 @@ function resolveFoodItemPrice(foodDoc, rawItem) {
   };
 }
 
+const appliesTo = (doc, itemId) =>
+  !Array.isArray(doc.foodIds) || doc.foodIds.length === 0 || doc.foodIds.includes(itemId);
+
+/** Group rules: the lowest groupSortOrder member wins, as in buildAddonGroups. */
+const groupRules = (members) => {
+  const lead = members.reduce((a, b) => ((b.groupSortOrder || 0) < (a.groupSortOrder || 0) ? b : a));
+  return { min: Number(lead.groupMinSelect) || 0, max: Number(lead.groupMaxSelect) || 1 };
+};
+
+/**
+ * Checks the add-ons picked for ONE cart line.
+ * `picked`: matched add-on rows; `all`: every live approved add-on of the restaurant.
+ * Ungrouped add-ons (groupName '') carry no min/max rules.
+ */
+export function validateAddonSelection(foodName, itemId, picked, all) {
+  for (const a of picked) {
+    if (a.isAvailable === false) {
+      throw new ValidationError(`Add-on "${a.name}" is currently unavailable`);
+    }
+    if (!appliesTo(a, itemId)) {
+      throw new ValidationError(`Add-on "${a.name}" is not available for ${foodName}`);
+    }
+  }
+  const groups = new Map();
+  for (const a of all) {
+    if (!a.groupName || a.isAvailable === false || !appliesTo(a, itemId)) continue;
+    if (!groups.has(a.groupName)) groups.set(a.groupName, []);
+    groups.get(a.groupName).push(a);
+  }
+  for (const [name, members] of groups) {
+    const { min, max } = groupRules(members);
+    const count = picked.filter((a) => a.groupName === name).length;
+    if (count > max) {
+      throw new ValidationError(`Select at most ${max} option${max > 1 ? 's' : ''} from "${name}" for ${foodName}`);
+    }
+    if (min > 0 && count < min) {
+      throw new ValidationError(`Select at least ${min} option${min > 1 ? 's' : ''} from "${name}" for ${foodName}`);
+    }
+  }
+}
+
 export async function resolveOrderCartItems(restaurantId, rawItems = []) {
   const items = Array.isArray(rawItems) ? rawItems : [];
   if (!items.length) throw new ValidationError('At least one item required');
@@ -90,6 +131,7 @@ export async function resolveOrderCartItems(restaurantId, rawItems = []) {
 
   const attachableById = new Map();
   const attachableByName = new Map();
+  const allAddons = [];
   for (const doc of restaurantAddons) {
     const published = doc?.published;
     if (!published?.name) continue;
@@ -97,7 +139,16 @@ export async function resolveOrderCartItems(restaurantId, rawItems = []) {
       addonId: doc.id,
       name: String(published.name).trim(),
       price: Number(published.price) || 0,
+      groupName: doc.groupName || '',
     };
+    allAddons.push({
+      ...entry,
+      foodIds: doc.foodIds,
+      isAvailable: doc.isAvailable,
+      groupMinSelect: doc.groupMinSelect,
+      groupMaxSelect: doc.groupMaxSelect,
+      groupSortOrder: doc.groupSortOrder,
+    });
     attachableById.set(entry.addonId, entry);
     attachableByName.set(entry.name.toLowerCase(), entry);
   }
@@ -143,6 +194,12 @@ export async function resolveOrderCartItems(restaurantId, rawItems = []) {
 
       const pricing = resolveFoodItemPrice(foodDoc, rawItem);
       const addons = resolveAttachedAddons(rawItem?.addons);
+      validateAddonSelection(
+        foodDoc.name,
+        itemId,
+        addons.map((a) => allAddons.find((x) => x.addonId === a.addonId)),
+        allAddons,
+      );
       const addonsTotal = addons.reduce((sum, a) => sum + a.price, 0);
 
       resolved.push({

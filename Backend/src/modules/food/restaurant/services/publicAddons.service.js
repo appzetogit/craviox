@@ -38,6 +38,10 @@ export function buildAddonGroups(addons = []) {
         group.options.push(addon);
     }
 
+    for (const g of byName.values()) {
+        g.options.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || String(a.name).localeCompare(String(b.name)));
+    }
+
     return [...byName.values()]
         .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
         .map((g) => ({
@@ -83,6 +87,7 @@ export async function getPublicApprovedRestaurantAddons(restaurantIdOrSlug, { fo
         select: {
             id: true, published: true, foodIds: true,
             groupName: true, groupMinSelect: true, groupMaxSelect: true, groupSortOrder: true,
+            isDefault: true, sortOrder: true,
         },
     });
 
@@ -106,6 +111,8 @@ export async function getPublicApprovedRestaurantAddons(restaurantIdOrSlug, { fo
                 foodIds: (a.foodIds || []).map(String),
                 appliesToWholeMenu: !Array.isArray(a.foodIds) || a.foodIds.length === 0,
                 group: toAddonGroup(a),
+                isDefault: a.isDefault === true,
+                sortOrder: a.sortOrder || 0,
             };
         });
 
