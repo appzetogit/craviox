@@ -27,7 +27,12 @@ export const getPublicHomePromotionBanners = async (zoneId = null) => {
                 { OR: [{ startDate: null }, { startDate: { lte: now } }] },
                 { OR: [{ endDate: null }, { endDate: { gte: now } }] },
             ],
-            ...(isId(zoneId) ? { zoneId: String(zoneId) } : {}),
+            // A zone asks for its own banners plus the every-zone ones (zoneId
+            // null). Matching the zone alone hid the global banners from anyone
+            // whose zone was detected.
+            ...(isId(zoneId)
+                ? { OR: [{ zoneId: String(zoneId) }, { zoneId: null }] }
+                : {}),
         },
         orderBy: byOrder,
     });
