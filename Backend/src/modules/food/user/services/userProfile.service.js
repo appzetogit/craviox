@@ -87,21 +87,44 @@ export const uploadCurrentUserProfileImage = async (userId, file) => {
 };
 
 /**
- * Delete a user and everything that cannot outlive them.
+ * Delete a customer's account.
  *
- * The wallet ledger is DETACHED rather than deleted: those rows are the record of
- * money that actually moved, and they have to survive the account they refer to.
+ * The row itself stays: orders, payments and refunds reference it and are billing
+ * records. Everything that identifies the person is wiped, and the phone is
+ * released so the same number can sign up again as a new customer.
  */
 export const deleteCurrentUserAccount = async (userId) => {
     const user = await requireUser(userId);
+    const mine = { where: { userId: user.id } };
 
     await prisma.$transaction([
-        prisma.transaction.updateMany({
-            where: { entityType: 'user', entityId: user.id },
-            data: { entityId: user.id },
-        }),
         prisma.wallet.deleteMany({ where: { entityType: 'user', entityId: user.id } }),
-        prisma.foodUser.delete({ where: { id: user.id } }),
+        prisma.userAddress.deleteMany(mine),
+        prisma.foodUserCart.deleteMany(mine),
+        prisma.foodUserFavorite.deleteMany(mine),
+        prisma.foodRefreshToken.deleteMany(mine),
+        prisma.foodUser.update({
+            where: { id: user.id },
+            data: {
+                // Unique and at most 20 characters.
+                phone: `del_${user.id.slice(-16)}`,
+                name: null,
+                email: null,
+                profileImage: '',
+                googleUid: null,
+                passwordHash: null,
+                passwordUpdatedAt: null,
+                fcmTokens: [],
+                fcmTokenMobile: [],
+                dateOfBirth: null,
+                anniversary: null,
+                gender: 'unset',
+                referralCode: null,
+                isActive: false,
+                isVerified: false,
+                tokenVersion: { increment: 1 },
+            },
+        }),
     ]);
 
     return { success: true };
