@@ -6,3 +6,4 @@ suvio-api.conf
 # Private server access + project notes. Never commit.
 SERVER_NOTES.md
 node_modules
+config.bat
