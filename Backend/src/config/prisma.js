@@ -135,6 +135,7 @@ export const prisma = new PrismaClient({
     // Password hashes never leave the database unless a query asks for them with
     // `omit: { passwordHash: false }`. Many reads return whole rows to clients.
     omit: {
+        foodUser: { passwordHash: true },
         foodRestaurant: { passwordHash: true },
         foodDeliveryPartner: { passwordHash: true },
     },
