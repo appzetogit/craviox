@@ -599,6 +599,10 @@ model FoodUser {
   referredById  String? @db.VarChar(24)
   referralCount Int     @default(0)
 
+  /// Optional password login, set through a code sent to `phone`.
+  passwordHash      String?
+  passwordUpdatedAt DateTime?
+
   isVerified Boolean @default(false)
   isActive   Boolean @default(true)
   role       String  @default("USER")

@@ -56,7 +56,7 @@ router.post('/delivery/verify-otp', ...verifyLimiters, verifyDeliveryOtpControll
 
 // Restaurant / delivery partner password login. The OTP routes above stay for
 // released app versions.
-for (const kind of ['restaurant', 'delivery']) {
+for (const kind of ['user', 'restaurant', 'delivery']) {
     router.post(`/${kind}/login`, ...verifyLimiters, passwordAccountRateLimiter, partnerLoginController(kind));
     router.post(`/${kind}/forgot-password/request-otp`, ...requestOtpLimiters, partnerForgotPasswordController(kind));
     router.post(`/${kind}/forgot-password/reset`, ...verifyLimiters, partnerResetPasswordController(kind));
