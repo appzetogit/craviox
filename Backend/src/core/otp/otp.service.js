@@ -20,7 +20,8 @@ const sendSmsViaIndiaHub = async (phone, otp) => {
     try {
         // Normalize phone: strip non-digits, ensure 91 country code prefix
         const digits = String(phone || '').replace(/\D/g, '');
-        const msisdn = digits.startsWith('91') ? digits : `91${digits}`;
+        // A 10-digit mobile may itself start with 91, so length decides.
+        const msisdn = digits.length > 10 && digits.startsWith('91') ? digits : `91${digits}`;
 
         // Must match the approved DLT template ("App Login", BGADPL) character for character:
         // "Welcome to ##var##, powered by ##var##. Your OTP for registration ##var##. This OTP is valid for 10 minutes. Please do not share it with anyone.BGADPL"
@@ -86,8 +87,13 @@ export const isReviewPhone = (phone) => {
     return last10.length === 10 && config.reviewOtpPhones.includes(last10);
 };
 
-export const createOrUpdateOtp = async (phone) => {
-    const existing = await prisma.foodOtp.findUnique({ where: { phone } });
+/**
+ * `purpose` keeps a separate code (and quota) from the login OTP on the same
+ * number; verify it with the key `${phone}#${purpose}`.
+ */
+export const createOrUpdateOtp = async (phone, purpose) => {
+    const key = purpose ? `${phone}#${purpose}` : phone;
+    const existing = await prisma.foodOtp.findUnique({ where: { phone: key } });
     const now = new Date();
     // Reviewers retry often and have no SIM to receive the code
     const review = isReviewPhone(phone);
@@ -138,9 +144,9 @@ export const createOrUpdateOtp = async (phone) => {
     // read-then-branch. requestCount comes from the rate-window decision, which
     // already accounts for whether the window rolled over.
     await prisma.foodOtp.upsert({
-        where: { phone },
+        where: { phone: key },
         create: {
-            phone,
+            phone: key,
             otp,
             expiresAt,
             purgeAt,
@@ -177,19 +183,17 @@ export const verifyOtp = async (phone, otp) => {
         return { valid: false, reason: 'OTP expired' };
     }
 
-    if (record.attempts >= config.otpMaxAttempts) {
+    // The attempt is claimed by the database before comparing, so parallel guesses
+    // cannot all pass a cap check made on the same stale read.
+    const claimed = await prisma.foodOtp.updateMany({
+        where: { phone, attempts: { lt: config.otpMaxAttempts } },
+        data: { attempts: { increment: 1 } },
+    });
+    if (!claimed.count) {
         return { valid: false, reason: 'Max attempts exceeded' };
     }
 
     if (record.otp !== otp) {
-        // The attempt counter is incremented by the database, not by writing back
-        // a value read a moment ago: parallel guesses against the same phone would
-        // otherwise each save "attempts + 1" from the same starting point and burn
-        // a single attempt between them.
-        await prisma.foodOtp.update({
-            where: { phone },
-            data: { attempts: { increment: 1 } },
-        });
         return { valid: false, reason: 'Invalid OTP' };
     }
 

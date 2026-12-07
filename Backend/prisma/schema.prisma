@@ -786,6 +786,10 @@ model FoodRestaurant {
   subscriptionStatus             SubscriptionDueStatus @default(due)
   subscriptionValidTill          DateTime?
 
+  /// Null until the partner sets a password. Omitted from every read by default.
+  passwordHash      String?
+  passwordUpdatedAt DateTime?
+
   tokenVersion Int @default(0)
 
   createdAt DateTime @default(now())
@@ -894,6 +898,10 @@ model FoodDeliveryPartner {
   rating          Decimal @default(0) @db.Decimal(2, 1)
   totalRatings    Int     @default(0)
   totalDeliveries Int     @default(0)
+
+  /// Null until the partner sets a password. Omitted from every read by default.
+  passwordHash      String?
+  passwordUpdatedAt DateTime?
 
   tokenVersion Int @default(0)
 
