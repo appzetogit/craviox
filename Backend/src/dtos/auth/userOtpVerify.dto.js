@@ -20,6 +20,13 @@ const schema = z.object({
     z.enum(["web", "mobile"]).optional(),
   ),
   googleToken: z.string().max(2048).optional(),
+  email: z.string().trim().toLowerCase().email("Enter a valid email").max(254).optional(),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    // bcrypt silently ignores everything past 72 bytes.
+    .refine((v) => Buffer.byteLength(v) <= 72, "Password is too long")
+    .optional(),
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(100).optional(),
 });
 
