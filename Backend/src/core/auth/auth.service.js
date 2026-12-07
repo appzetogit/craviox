@@ -195,6 +195,28 @@ export const googleLoginUser = async (idToken, fcmToken, platform) => {
   return { needsPhone: false, accessToken, refreshToken, user: userDoc, isNewUser: false };
 };
 
+/** Session for a customer who has already proved who they are. */
+export const startUserSession = async (userDoc, fcmToken, platform) => {
+  if (userDoc.isActive === false) {
+    throw new AuthError("Your account has been deactivated. Please contact support.");
+  }
+  if (fcmToken) {
+    await saveLoginFcmToken({ ownerType: ROLES.USER, ownerId: userDoc.id, fcmToken, platform, ownerDoc: userDoc });
+  }
+  const payload = {
+    userId: userDoc.id,
+    role: userDoc.role || "USER",
+    tokenVersion: await bumpTokenVersion(prisma.foodUser, userDoc.id),
+  };
+  const accessToken = signAccessToken(payload);
+  const refreshToken = signRefreshToken(payload);
+  const expiresAt = new Date(Date.now() + ms(config.jwtRefreshExpiresIn || "7d"));
+  await prisma.foodRefreshToken.create({
+    data: { userId: userDoc.id, token: refreshToken, expiresAt },
+  });
+  return { accessToken, refreshToken, user: userDoc, isNewUser: false };
+};
+
 export const verifyUserOtpAndLogin = async (
   phone,
   otp,

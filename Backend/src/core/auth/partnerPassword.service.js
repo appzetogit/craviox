@@ -4,11 +4,19 @@ import { createOrUpdateOtp, verifyOtp } from '../otp/otp.service.js';
 import { AuthError, ForbiddenError } from './errors.js';
 // The helpers are plain bcrypt; the "Admin" in their names is history.
 import { hashAdminPassword as hashPassword, compareAdminPassword as comparePassword } from './adminPassword.util.js';
-import { startRestaurantSession, startDeliverySession } from './auth.service.js';
+import { startRestaurantSession, startDeliverySession, startUserSession } from './auth.service.js';
 
-/** Password login + forgot/set password for restaurant and delivery partners. */
+/** Password login + forgot/set password for customers and partners. */
 
 const KINDS = {
+    user: {
+        delegate: () => prisma.foodUser,
+        emailField: 'email',
+        phoneFields: ['phone'],
+        where: {},
+        startSession: startUserSession,
+        otpPurpose: 'up',
+    },
     restaurant: {
         delegate: () => prisma.foodRestaurant,
         emailField: 'ownerEmail',
