@@ -16,11 +16,17 @@ import {
     requestAdminForgotPasswordOtpController,
     resetAdminPasswordWithOtpController
 } from './auth.controller.js';
+import {
+    partnerLoginController,
+    partnerForgotPasswordController,
+    partnerResetPasswordController
+} from './partnerPassword.controller.js';
 import { authMiddleware, requireAdmin } from './auth.middleware.js';
 import {
     authRateLimiter,
     authVerifyRateLimiter,
     authIpCeilingRateLimiter,
+    passwordAccountRateLimiter,
 } from '../../middleware/rateLimit.js';
 
 const router = express.Router();
@@ -47,6 +53,14 @@ router.post('/restaurant/verify-otp', ...verifyLimiters, verifyRestaurantOtpCont
 // Delivery partner OTP login
 router.post('/delivery/request-otp', ...requestOtpLimiters, requestDeliveryOtpController);
 router.post('/delivery/verify-otp', ...verifyLimiters, verifyDeliveryOtpController);
+
+// Restaurant / delivery partner password login. The OTP routes above stay for
+// released app versions.
+for (const kind of ['restaurant', 'delivery']) {
+    router.post(`/${kind}/login`, ...verifyLimiters, passwordAccountRateLimiter, partnerLoginController(kind));
+    router.post(`/${kind}/forgot-password/request-otp`, ...requestOtpLimiters, partnerForgotPasswordController(kind));
+    router.post(`/${kind}/forgot-password/reset`, ...verifyLimiters, partnerResetPasswordController(kind));
+}
 
 // Admin login
 router.post('/admin/login', ...verifyLimiters, adminLoginController);

@@ -75,6 +75,8 @@ const errorHandler = (err, req, res, next) => {
         // data.message see thrown-error text (ValidationError, NotFoundError, ...) too.
         message,
         error: message, // retained for clients already reading this key
+        // Machine-readable reason, e.g. PASSWORD_NOT_SET.
+        ...(err.errorCode ? { code: err.errorCode } : {}),
         // Lets support find the logged detail behind a generic message.
         ...(statusCode >= 500 ? { requestId } : {}),
         ...(err.retryAfterSeconds ? { retryAfterSeconds: err.retryAfterSeconds } : {})

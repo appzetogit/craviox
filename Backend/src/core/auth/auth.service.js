@@ -477,6 +477,11 @@ export const verifyRestaurantOtpAndLogin = async (phone, otp, fcmToken, platform
     };
   }
 
+  return startRestaurantSession(restaurant, fcmToken, platform);
+};
+
+/** Status checks + tokens for an already-authenticated restaurant (OTP or password). */
+export const startRestaurantSession = async (restaurant, fcmToken, platform) => {
   // Update FCM token if provided
   if (fcmToken) {
     await saveLoginFcmToken({
@@ -580,6 +585,11 @@ export const verifyDeliveryOtpAndLogin = async (phone, otp, fcmToken, platform) 
     return { needsRegistration: true, phone };
   }
 
+  return startDeliverySession(deliveryPartner, fcmToken, platform);
+};
+
+/** Status checks + tokens for an already-authenticated partner (OTP or password). */
+export const startDeliverySession = async (deliveryPartner, fcmToken, platform) => {
   // Update FCM token if provided - CRITICAL: do this BEFORE returning pendingApproval
   // so we can notify them when approved.
   if (fcmToken) {

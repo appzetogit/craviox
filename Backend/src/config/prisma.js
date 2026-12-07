@@ -132,6 +132,12 @@ export const prisma = new PrismaClient({
      * on queueing alone and fail with a message about doing "less work in the
      * transaction", which points at the wrong thing entirely.
      */
+    // Password hashes never leave the database unless a query asks for them with
+    // `omit: { passwordHash: false }`. Many reads return whole rows to clients.
+    omit: {
+        foodRestaurant: { passwordHash: true },
+        foodDeliveryPartner: { passwordHash: true },
+    },
     transactionOptions: {
         timeout: Number(process.env.DATABASE_TRANSACTION_TIMEOUT_MS) || 20000,
         maxWait: Number(process.env.DATABASE_TRANSACTION_MAX_WAIT_MS) || 20000,

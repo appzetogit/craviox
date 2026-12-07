@@ -182,6 +182,12 @@ export const apiRateLimiter = createLimiter({
  * per-IP-only ceiling below still backstops exactly that.
  */
 const authPhone = (req) => {
+    // Password routes send `identifier`: email, account id or mobile. Only a
+    // mobile is reduced to digits, so different formats share one bucket.
+    const identifier = String(req.body?.identifier ?? '').trim().toLowerCase();
+    if (identifier) {
+        return /[a-z@]/.test(identifier) ? identifier : identifier.replace(/\D/g, '').slice(-10);
+    }
     const raw = req.body?.phone ?? req.body?.mobile ?? req.body?.email ?? '';
     const normalized = String(raw).replace(/\D/g, '').slice(-10);
     return normalized || String(raw).trim().toLowerCase() || null;
@@ -237,6 +243,20 @@ export const authIpCeilingRateLimiter = createLimiter({
     max: resolveMax(config.authIpCeilingMax, config.authIpCeilingDevMax),
     message: 'Too many authentication attempts from this network. Please try again later.',
     keyGenerator: ipRateLimitKey,
+});
+
+/**
+ * Password login: failed attempts per account identifier regardless of IP, so
+ * rotating addresses does not buy unlimited guesses at one account.
+ */
+export const passwordAccountRateLimiter = createLimiter({
+    name: 'auth-password-account',
+    prefix: 'rl:authpwd',
+    windowMs: authWindowMs,
+    max: resolveMax(20, 100),
+    message: 'Too many failed login attempts for this account. Please try again later or reset your password.',
+    keyGenerator: (req) => `id:${authPhone(req) || ipRateLimitKey(req)}`,
+    skipSuccessfulRequests: true,
 });
 
 /** Layer 3 — Upload abuse protection. Key: user id when logged in, else IP */
