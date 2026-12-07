@@ -225,6 +225,7 @@ export const verifyUserOtpAndLogin = async (
   platform,
   name,
   googleToken,
+  signup = {},
 ) => {
   const result = await verifyOtp(phone, otp);
 
@@ -264,6 +265,20 @@ export const verifyUserOtpAndLogin = async (
   }
 
   if (google) userDoc = await linkGoogle(userDoc, google);
+
+  // Email sign-up. The code just proved the mobile number, which is the same
+  // proof "forgot password" asks for before setting one.
+  if (signup.password || signup.email) {
+    const patch = {};
+    if (signup.email && !userDoc.email) patch.email = signup.email;
+    if (signup.password) {
+      patch.passwordHash = await hashAdminPassword(signup.password);
+      patch.passwordUpdatedAt = new Date();
+    }
+    if (Object.keys(patch).length) {
+      userDoc = await prisma.foodUser.update({ where: { id: userDoc.id }, data: patch });
+    }
+  }
 
   // Block login for deactivated users
   if (userDoc.isActive === false) {

@@ -46,7 +46,7 @@ export const requestUserOtpController = async (req, res, next) => {
 
 export const verifyUserOtpController = async (req, res, next) => {
   try {
-    const { phone, otp, ref, fcmToken, platform, name, googleToken } = validateUserOtpVerifyDto(
+    const { phone, otp, ref, fcmToken, platform, name, googleToken, email, password } = validateUserOtpVerifyDto(
       req.body,
     );
     const result = await verifyUserOtpAndLogin(
@@ -57,6 +57,7 @@ export const verifyUserOtpController = async (req, res, next) => {
       platform,
       name,
       googleToken,
+      { email, password },
     );
     return sendResponse(res, 200, "Login successful", result);
   } catch (error) {
