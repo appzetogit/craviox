@@ -19,6 +19,9 @@ import {
 import { getRestaurantSubscriptionSettings } from '../../admin/services/admin.service.js';
 import { GST_RATE } from './subscriptionPlan.service.js';
 import { getPromotedRestaurants } from './restaurantAd.service.js';
+import { NEAR_FAST_KM, etaMinutes, riderIsNear } from './nearFast.helper.js';
+import { getRestaurantAvailabilityStatus } from '../helpers/restaurantAvailability.helper.js';
+import { loadActiveFeeSettings, serviceableRadiusKm } from '../../orders/services/order-pricing.service.js';
 import {
     createRazorpayOrder,
     getRazorpayKeyId,
@@ -1781,6 +1784,38 @@ export const listApprovedRestaurants = async (query = {}) => {
             limit,
         };
     };
+
+    // Near & Fast: open kitchens close enough to deliver, soonest first. Runs on
+    // the same `where`, so every other filter keeps applying alongside it.
+    if (query.nearFast === 'true' && lat !== null && lng !== null) {
+        const deliverable = serviceableRadiusKm(await loadActiveFeeSettings(zoneIdRaw));
+        const near = await restaurantsNearPoint(lat, lng, Math.min(NEAR_FAST_KM, deliverable ?? NEAR_FAST_KM));
+        if (!near.length) return { restaurants: [], total: 0, page, limit };
+        const distanceById = new Map(near.map((row) => [row.id, row.distanceInKm]));
+
+        const [rows, riders] = await Promise.all([
+            prisma.foodRestaurant.findMany({
+                where: { ...where, id: { in: [...distanceById.keys()] } },
+                select: PUBLIC_CARD_SELECT,
+            }),
+            prisma.foodDeliveryPartner.findMany({
+                where: { availabilityStatus: 'online', status: 'approved' },
+                select: { lastLat: true, lastLng: true, lastLocationAt: true },
+            }),
+        ]);
+        const timed = await attachOutletTimingsToRestaurants(rows, { useDefaults: false });
+        const now = new Date();
+        const ranked = timed
+            .filter((r) => getRestaurantAvailabilityStatus(r, now).isOpen)
+            .map((r) => {
+                const distanceInKm = distanceById.get(r.id);
+                const etaMins = etaMinutes(r, distanceInKm, riderIsNear(r, riders));
+                return { ...toPublicCard(r), distanceInKm, etaMinutes: etaMins };
+            })
+            .sort((a, b) => a.etaMinutes - b.etaMinutes || a.distanceInKm - b.distanceInKm);
+
+        return finish(ranked.slice(skip, skip + limit), ranked.length);
+    }
 
     if (lat !== null && lng !== null && wantsGeo) {
         // $geoNear became an indexed ST_DWithin. Postgres cannot order by a

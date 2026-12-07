@@ -368,6 +368,19 @@ export default function ViewOrderDialog({ isOpen, onOpenChange, order }) {
                       {item.description && (
                         <p className="text-xs text-slate-500 mt-1 ml-8">{item.description}</p>
                       )}
+                      {item.variantName && (
+                        <p className="text-xs text-slate-500 mt-1 ml-8">{item.variantName}</p>
+                      )}
+                      {Array.isArray(item.addons) && item.addons.length > 0 && (
+                        <p className="text-xs text-slate-500 mt-1 ml-8">
+                          + {item.addons.map((a) => (a?.price ? `${a.name} (₹${a.price})` : a?.name || a)).join(", ")}
+                        </p>
+                      )}
+                      {item.notes && (
+                        <p className="text-xs font-semibold text-amber-800 bg-amber-100 rounded px-2 py-1 mt-1 ml-8">
+                          Cooking request: {item.notes}
+                        </p>
+                      )}
                     </div>
                     <DualMoney
                       amount={price * qty}
