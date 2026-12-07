@@ -540,7 +540,11 @@ export async function notifyRestaurantNewOrder(orderDoc) {
       ? orderDoc.items.reduce((sum, it) => sum + (Number(it?.quantity) || 0), 0)
       : 0;
     const itemsList = Array.isArray(orderDoc.items)
-      ? orderDoc.items.map((it) => `${it.quantity}x ${it.name}`).join(", ")
+      ? orderDoc.items
+          // The cooking request rides with its dish, so the notification and
+          // the lock-screen card of already-installed apps show it too.
+          .map((it) => `${it.quantity}x ${it.name}${it.notes ? ` (Note: ${it.notes})` : ""}`)
+          .join(", ")
       : "";
     // deliveryAddressSchema has street/additionalDetails/city — there is no `address`
     // or `area` field on it, so reading those yielded undefined and the restaurant

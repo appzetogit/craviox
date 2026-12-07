@@ -12,7 +12,8 @@ const orderItemSchema = z.object({
     quantity: z.number().int().min(1),
     isVeg: z.boolean().optional().default(true),
     image: z.string().optional(),
-    notes: z.string().optional(),
+    /** The customer's cooking request for this line. */
+    notes: z.string().trim().max(100, 'Cooking request can be at most 100 characters').optional(),
     /**
      * Add-ons chosen for this line.
      *

@@ -138,7 +138,14 @@ router.post(
 );
 
 // Public: approved restaurants list (for user app)
-router.get('/restaurants', cacheResponse(300, 'restaurants'), listApprovedRestaurantsController);
+// Near & Fast depends on who is open and which riders are online right now, so
+// it skips the five-minute listing cache.
+const listingCache = cacheResponse(300, 'restaurants');
+router.get(
+    '/restaurants',
+    (req, res, next) => (req.query.nearFast === 'true' ? next() : listingCache(req, res, next)),
+    listApprovedRestaurantsController,
+);
 // countAdMenuVisit runs before the cache so a cached page view still counts for a live ad.
 router.get('/restaurants/:id', countAdMenuVisit, cacheResponse(600, 'restaurant_detail'), getApprovedRestaurantController);
 router.get('/restaurants/:id/menu', cacheResponse(600, 'restaurant_menu'), getPublicRestaurantMenuController);
