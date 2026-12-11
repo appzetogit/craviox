@@ -629,3 +629,21 @@ export async function deleteDeliveryPartner(id) {
 
     return prisma.foodDeliveryPartner.findUnique({ where: { id: String(id) } });
 }
+
+export async function reactivateDeliveryPartner(id) {
+    if (!isId(id)) throw new NotFoundError('Delivery partner not found');
+
+    const { count } = await prisma.foodDeliveryPartner.updateMany({
+        where: { id, status: 'deactivated', deletedAt: null },
+        data: { status: 'approved', availabilityStatus: 'offline' },
+    });
+    if (count) return;
+
+    const partner = await prisma.foodDeliveryPartner.findUnique({
+        where: { id },
+        select: { status: true, deletedAt: true },
+    });
+    if (!partner) throw new NotFoundError('Delivery partner not found');
+    if (partner.status === 'approved' && !partner.deletedAt) return;
+    throw new ValidationError('Only deactivated delivery partners can be reactivated');
+}
