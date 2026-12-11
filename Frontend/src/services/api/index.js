@@ -599,6 +599,10 @@ export const adminAPI = {
     apiClient.delete(`/food/admin/delivery/${String(id)}`, {
       contextModule: "admin",
     }),
+  reactivateDeliveryPartner: (id) =>
+    apiClient.patch(`/food/admin/delivery/${String(id)}/reactivate`, {}, {
+      contextModule: "admin",
+    }),
   /** GET /food/admin/delivery/support-tickets - list all delivery support tickets (query: status, priority, search, page, limit). */
   getDeliverySupportTickets: (params) =>
     apiClient.get("/food/admin/delivery/support-tickets", {

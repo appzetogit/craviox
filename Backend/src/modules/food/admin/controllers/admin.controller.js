@@ -1769,6 +1769,15 @@ export async function deleteDeliveryPartner(req, res, next) {
     }
 }
 
+export async function reactivateDeliveryPartner(req, res, next) {
+    try {
+        await adminService.reactivateDeliveryPartner(req.params.id);
+        res.status(200).json({ success: true, message: 'Delivery partner reactivated successfully' });
+    } catch (error) {
+        next(error);
+    }
+}
+
 export async function getCashLimitSettlements(req, res, next) {
     try {
         const data = await adminService.getCashLimitSettlements(req.query || {});
