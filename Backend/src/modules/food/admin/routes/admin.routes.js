@@ -476,6 +476,7 @@ router.get('/delivery/:id/sessions', adminController.getDeliveryPartnerSessions)
 router.get('/delivery/:id', adminController.getDeliveryPartnerById);
 router.patch('/delivery/:id/approve', adminController.approveDeliveryPartner);
 router.patch('/delivery/:id/reject', adminController.rejectDeliveryPartner);
+router.patch('/delivery/:id/reactivate', adminController.reactivateDeliveryPartner);
 router.patch(
     '/delivery/:id',
     requireAdminPermission('delivery_management', 'edit'),

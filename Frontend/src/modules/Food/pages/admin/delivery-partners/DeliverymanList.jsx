@@ -43,7 +43,7 @@ export default function DeliverymanList() {
   const [editingDeliveryId, setEditingDeliveryId] = useState(null)
   const [editValues, setEditValues] = useState({ pocketBalance: "", cashInHand: "" })
   const [savingDeliveryId, setSavingDeliveryId] = useState(null)
-  const [deletingDeliveryId, setDeletingDeliveryId] = useState(null)
+  const [updatingAccountId, setUpdatingAccountId] = useState(null)
   const [visibleColumns, setVisibleColumns] = useState({
     si: true,
     name: true,
@@ -459,44 +459,45 @@ availableCashLimit: deliveryman.availableCashLimit || 0,
     }
   }
 
-  const handleDelete = async (deliveryman) => {
+  const handleAccountStatusChange = async (deliveryman, reactivate) => {
     const deliverymanId = String(deliveryman?._id || "")
     if (!deliverymanId) {
       toast.error("Delivery partner not found")
       return
     }
 
-    const confirmed = window.confirm(
-      `Deactivate ${deliveryman?.name || "this delivery partner"}?\n\nThis will block the account and log them out, while preserving profile, wallet, and history.`,
-    )
+    const action = reactivate ? "reactivate" : "deactivate"
+    const name = deliveryman.name || "this delivery partner"
+    const confirmed = window.confirm(reactivate
+      ? `Reactivate ${name}?\n\nThey can sign in again and will start offline.`
+      : `Deactivate ${name}?\n\nThis will block the account and log them out, while preserving profile, wallet, and history.`)
 
     if (!confirmed) {
       return
     }
 
     try {
-      setDeletingDeliveryId(deliverymanId)
-      const response = await adminAPI.deleteDeliveryPartner(deliverymanId)
+      setUpdatingAccountId(deliverymanId)
+      const response = reactivate
+        ? await adminAPI.reactivateDeliveryPartner(deliverymanId)
+        : await adminAPI.deleteDeliveryPartner(deliverymanId)
 
       if (!response?.data?.success) {
-        toast.error(response?.data?.message || "Failed to deactivate delivery partner")
+        toast.error(response?.data?.message || `Failed to ${action} delivery partner`)
         return
       }
 
-      const wasViewingDeletedPartner = Boolean(
-        viewDetails && String(viewDetails._id) === deliverymanId,
-      )
-      setDeliverymen((prev) => prev.filter((item) => String(item._id) !== deliverymanId))
-      setViewDetails((prev) => (prev && String(prev._id) === deliverymanId ? null : prev))
-      if (wasViewingDeletedPartner) {
+      if (viewDetails && String(viewDetails._id) === deliverymanId) {
+        setViewDetails(null)
         setIsViewOpen(false)
       }
-      toast.success(response?.data?.message || "Delivery partner deactivated successfully")
+      toast.success(response?.data?.message || `Delivery partner ${action}d successfully`)
+      await fetchDeliverymen()
     } catch (err) {
-      debugError("Error deleting delivery partner:", err)
-      toast.error(err?.response?.data?.message || "Failed to deactivate delivery partner")
+      debugError(`Error trying to ${action} delivery partner:`, err)
+      toast.error(err?.response?.data?.message || `Failed to ${action} delivery partner`)
     } finally {
-      setDeletingDeliveryId(null)
+      setUpdatingAccountId(null)
     }
   }
 
@@ -897,17 +898,28 @@ availableCashLimit: deliveryman.availableCashLimit || 0,
                               </button>
                               {(dm.accountStatus || "active") === "active" && (
                               <button
-                                onClick={() => handleDelete(dm)}
-                                disabled={deletingDeliveryId === String(dm._id)}
+                                onClick={() => handleAccountStatusChange(dm, false)}
+                                disabled={updatingAccountId !== null}
                                 className="p-1.5 rounded bg-red-50 text-red-600 hover:bg-red-100 transition-colors disabled:opacity-50"
-                                title="Delete Delivery Partner"
+                                title="Deactivate Delivery Partner"
                               >
-                                {deletingDeliveryId === String(dm._id) ? (
+                                {updatingAccountId === String(dm._id) ? (
                                   <Loader2 className="w-4 h-4 animate-spin" />
                                 ) : (
                                   <Trash2 className="w-4 h-4" />
                                 )}
                               </button>
+                              )}
+                              {dm.accountStatus === "deactivated" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAccountStatusChange(dm, true)}
+                                  disabled={updatingAccountId !== null}
+                                  className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                                >
+                                  {updatingAccountId === String(dm._id) && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                                  Reactivate
+                                </button>
                               )}
                             </div>
                           </td>
