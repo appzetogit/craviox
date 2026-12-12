@@ -26,6 +26,17 @@ import PhotoGuidelines, { warnIfLowQualityImage } from "@food/components/restaur
 import { ImageSourcePicker } from "@food/components/ImageSourcePicker"
 import { isFlutterBridgeAvailable } from "@food/utils/imageUploadUtils"
 import { getFoodVariants } from "@food/utils/foodVariants"
+import AddonGroupsEditor from "@food/components/restaurant/AddonGroupsEditor"
+import {
+  addonWriteBody,
+  buildDraftGroups,
+  planAddonSave,
+  toAddonModel,
+  validateGroups,
+} from "@food/utils/addonGroupPlan"
+
+// Quick-add chips, as in the restaurant app.
+const SIZE_PRESETS = ["Small", "Medium", "Large", "Half", "Full", "250 g", "500 g", "1 kg"]
 const debugLog = (...args) => {}
 const debugWarn = (...args) => {}
 const debugError = (...args) => {}
@@ -103,6 +114,57 @@ export default function ItemDetailsPage() {
   const [isTagsPopupOpen, setIsTagsPopupOpen] = useState(false)
   const [categories, setCategories] = useState([])
   const [loadingCategories, setLoadingCategories] = useState(true)
+  // Add-on groups: every add-on of the restaurant, and this item's draft groups
+  // (null until loaded). Saved after the item, as the restaurant app does.
+  const [addonList, setAddonList] = useState([])
+  const [addonGroups, setAddonGroups] = useState(null)
+  const [addonsError, setAddonsError] = useState("")
+  const addonItemId = isNewItem ? "" : String(id || "")
+  const loadAddons = async () => {
+    // All pages: group edits must see every member of a group.
+    const all = []
+    for (let page = 1; page <= 50; page++) {
+      const res = await restaurantAPI.getAddons({ page, limit: 100 })
+      const list = res?.data?.data?.addons || res?.data?.addons || []
+      all.push(...list.map(toAddonModel))
+      if (list.length < 100) break
+    }
+    return all
+  }
+  useEffect(() => {
+    let cancelled = false
+    loadAddons()
+      .then((all) => {
+        if (cancelled) return
+        setAddonList(all)
+        setAddonGroups(buildDraftGroups(all, addonItemId))
+      })
+      .catch(() => {
+        if (!cancelled) setAddonsError("Could not load add-ons. Reload the page to edit add-on groups.")
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addonItemId])
+
+  /** Runs the planned add-on writes for a saved item. Returns warnings; never throws. */
+  const saveAddonGroups = async (foodId) => {
+    if (addonGroups === null) return []
+    const plan = planAddonSave(addonGroups, addonList, foodId)
+    const warnings = [...plan.warnings]
+    for (const w of plan.writes) {
+      try {
+        if (w.id == null) await restaurantAPI.addAddon(addonWriteBody(w))
+        else await restaurantAPI.updateAddon(w.id, addonWriteBody(w))
+      } catch (err) {
+        const msg = err?.response?.data?.message
+        warnings.push(`Could not save add-on "${w.label}"${msg ? `: ${msg}` : "."}`)
+      }
+    }
+    return warnings
+  }
+
   const [categorySearch, setCategorySearch] = useState("")
   // Fresh search each time the picker opens.
   useEffect(() => {
@@ -754,6 +816,22 @@ export default function ItemDetailsPage() {
         otherPrice: variant.otherPrice > 0 ? variant.otherPrice : 0,
       }))
 
+      // Add-on groups: check them and confirm knock-on effects before saving anything.
+      if (addonGroups !== null) {
+        const groupError = validateGroups(addonGroups, addonList, addonItemId)
+        if (groupError) {
+          toast.error(groupError)
+          setUploadingImages(false)
+          return
+        }
+        const preview = planAddonSave(addonGroups, addonList, addonItemId)
+        const notes = [...preview.notices, ...preview.warnings]
+        if (notes.length && !window.confirm(`Before you save:\n\n${notes.join("\n\n")}`)) {
+          setUploadingImages(false)
+          return
+        }
+      }
+
       // Create/update FoodItem in DB (single call per explicit Save; no autosave spam)
       let itemId
       if (isNewItem) {
@@ -804,12 +882,15 @@ export default function ItemDetailsPage() {
       }
 
 
+      const addonWarnings = await saveAddonGroups(itemId)
+
       const imageCount = allImageUrls.length
       toast.success(
         isNewItem
           ? `Item created successfully with ${imageCount} image(s)`
           : `Item updated and sent for approval again with ${imageCount} image(s)`
       )
+      addonWarnings.forEach((w) => toast.warning(w))
       await new Promise((resolve) => setTimeout(resolve, 200))
       navigate("/food/restaurant/inventory", { replace: true })
       window.dispatchEvent(new CustomEvent('foodsChanged'))
@@ -833,8 +914,8 @@ export default function ItemDetailsPage() {
     )
   }
 
-  const handleAddVariant = () => {
-    setVariants((prev) => [...prev, createVariantDraft()])
+  const handleAddVariant = (name = "") => {
+    setVariants((prev) => [...prev, createVariantDraft({ name })])
   }
 
   const handleRemoveVariant = (localId) => {
@@ -1201,19 +1282,26 @@ export default function ItemDetailsPage() {
               )}
 
               <div className="rounded-xl border border-gray-200 bg-white p-3 space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">Variants</p>
-                    <p className="text-xs text-gray-500">Optional. Add multiple names and prices like Half, Full, Small, Large.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddVariant}
-                    className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 hover:bg-orange-100"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Add variant
-                  </button>
+                <div>
+                  <p className="text-sm font-medium text-gray-900">Sizes / quantities</p>
+                  <p className="text-xs text-gray-500">
+                    Optional. Sell this item in different sizes (Small / Medium / Large) or quantities (250 g / 500 g / 1 kg), each with its own price. Customers see the lowest price first.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {SIZE_PRESETS.filter(
+                    (preset) => !variants.some((v) => v.name.trim().toLowerCase() === preset.toLowerCase()),
+                  ).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => handleAddVariant(preset)}
+                      className="inline-flex items-center gap-1 rounded-full border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                    >
+                      <Plus className="w-3 h-3" />
+                      {preset}
+                    </button>
+                  ))}
                 </div>
 
                 {variants.length > 0 ? (
@@ -1222,7 +1310,7 @@ export default function ItemDetailsPage() {
                       <div key={variant.localId} className="grid grid-cols-[1fr_auto] gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                           <div>
-                            <label className="block text-xs text-gray-600 mb-1">Variant name</label>
+                            <label className="block text-xs text-gray-600 mb-1">Size / quantity</label>
                             <input
                               type="text"
                               value={variant.name}
@@ -1232,7 +1320,7 @@ export default function ItemDetailsPage() {
                             />
                           </div>
                           <div>
-                            <label className="block text-xs text-gray-600 mb-1">Variant price</label>
+                            <label className="block text-xs text-gray-600 mb-1">Price</label>
                             <div className="relative">
                               <input
                                 type="text"
@@ -1283,8 +1371,36 @@ export default function ItemDetailsPage() {
                       </div>
                     ))}
                   </div>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => handleAddVariant()}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-gray-400 py-2.5 text-sm font-semibold text-blue-700 hover:bg-gray-50"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add custom size / quantity
+                </button>
+              </div>
+
+              {/* Add-on groups (same model and rules as the restaurant app) */}
+              <div className="rounded-xl border border-gray-200 bg-white p-3 space-y-3">
+                <div>
+                  <p className="text-sm font-medium text-gray-900">Add-on groups</p>
+                  <p className="text-xs text-gray-500">
+                    Optional. Let customers customise this item, e.g. "Choose Your Dips". A group is shared by every item that uses it.
+                  </p>
+                </div>
+                {addonGroups === null ? (
+                  <p className="flex items-center gap-2 text-xs text-gray-500">
+                    {addonsError ? addonsError : (<><Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading add-ons…</>)}
+                  </p>
                 ) : (
-                  <p className="text-xs text-gray-500">No variants added. This item will use the base price only.</p>
+                  <AddonGroupsEditor
+                    groups={addonGroups}
+                    setGroups={setAddonGroups}
+                    addons={addonList}
+                    itemIsVeg={foodType === "Veg"}
+                  />
                 )}
               </div>
 
