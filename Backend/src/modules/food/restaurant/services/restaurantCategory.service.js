@@ -6,6 +6,7 @@ import {
     GLOBAL_CATEGORY_FILTER,
     getCategoryStats,
     normalizeCategoryFoodTypeScope,
+    PURE_VEG_CATEGORY_SCOPES,
     serializeCategoryForResponse,
     zoneVisibilityFilter,
 } from '../../shared/categoryWorkflow.js';
@@ -70,8 +71,10 @@ export async function listRestaurantCategories(restaurantId, query = {}) {
     if (search) {
         AND.push({ name: { contains: search.slice(0, 80), mode: 'insensitive' } });
     }
+    // Pure veg restaurants pick from Veg and Both categories (their dishes are
+    // still forced to Veg); only Non-Veg categories are hidden.
     if (compact && context.pureVegRestaurant) {
-        AND.push({ foodTypeScope: 'Veg' });
+        AND.push({ foodTypeScope: { in: PURE_VEG_CATEGORY_SCOPES } });
     }
 
     const where = { AND, ...(includeInactive ? {} : { isActive: true }) };

@@ -168,10 +168,11 @@ test('a base price cannot be edited on a dish that has sizes', async () => {
 
 test('a pure veg restaurant cannot be given a non-veg dish', async () => {
     const veg = await makeRestaurant({ pureVegRestaurant: true });
-    // The rule is strict: a pure-veg restaurant may only use Veg-scoped
-    // categories, not even a 'Both' one.
+    // A pure-veg restaurant may use Veg and Both categories (the dish must
+    // still be Veg), never a Non-Veg one.
     const category = await makeCategory({ foodTypeScope: 'Veg' });
     const mixed = await makeCategory({ foodTypeScope: 'Both' });
+    const nonVeg = await makeCategory({ foodTypeScope: 'NonVeg' });
 
     await assert.rejects(
         () => createFood({
@@ -184,9 +185,22 @@ test('a pure veg restaurant cannot be given a non-veg dish', async () => {
     await assert.rejects(
         () => createFood({
             restaurantId: veg.id, name: 'Paneer', price: 200,
-            categoryId: mixed.id, foodType: 'Veg',
+            categoryId: nonVeg.id, foodType: 'Veg',
         }),
-        /only use veg categories/,
+        /only use Veg or Both categories/,
+    );
+
+    const inBoth = track(await createFood({
+        restaurantId: veg.id, name: 'Paneer Tikka', price: 220,
+        categoryId: mixed.id, foodType: 'Veg',
+    }));
+    assert.equal(inBoth.categoryId, mixed.id);
+    await assert.rejects(
+        () => createFood({
+            restaurantId: veg.id, name: 'Chicken Tikka', price: 220,
+            categoryId: mixed.id, foodType: 'Non-Veg',
+        }),
+        /only use veg foods/,
     );
 
     const ok = track(await createFood({

@@ -19,6 +19,8 @@ import {
     APPROVED_CATEGORY_FILTER,
     categoryAllowsFoodType,
     GLOBAL_CATEGORY_FILTER,
+    PURE_VEG_CATEGORY_SCOPES,
+    pureVegAllowsCategoryScope,
 } from '../../shared/categoryWorkflow.js';
 
 const toStr = (v) => (v != null ? String(v).trim() : '');
@@ -170,6 +172,12 @@ const resolveCategoryForRestaurant = async (context, body = {}) => {
     const categoryNameRaw = toStr(body.categoryName);
     const foodType = normalizeFoodType(body.foodType);
 
+    // Pure veg restaurants may use "Both" categories, so the dish itself is
+    // what has to be veg.
+    if (context.pureVegRestaurant && foodType !== 'Veg') {
+        throw new ValidationError('Pure veg restaurants can only add veg items');
+    }
+
     if (!categoryIdRaw && !categoryNameRaw) {
         return { categoryId: null, categoryName: '' };
     }
@@ -177,7 +185,7 @@ const resolveCategoryForRestaurant = async (context, body = {}) => {
     const baseFilter = {
         ...getAccessibleCategoryFilter(context),
         isActive: true,
-        ...(context.pureVegRestaurant ? { foodTypeScope: 'Veg' } : {}),
+        ...(context.pureVegRestaurant ? { foodTypeScope: { in: PURE_VEG_CATEGORY_SCOPES } } : {}),
     };
 
     let category = null;
@@ -208,8 +216,8 @@ const resolveCategoryForRestaurant = async (context, body = {}) => {
     if (String(category.approvalStatus || '') !== 'approved') {
         throw new ValidationError('This category is awaiting admin approval');
     }
-    if (context.pureVegRestaurant && String(category.foodTypeScope || '') !== 'Veg') {
-        throw new ValidationError('Pure veg restaurants can only use veg categories');
+    if (context.pureVegRestaurant && !pureVegAllowsCategoryScope(category.foodTypeScope)) {
+        throw new ValidationError('Pure veg restaurants can only use Veg or Both categories');
     }
     if (!categoryAllowsFoodType(category.foodTypeScope, foodType)) {
         throw new ValidationError(

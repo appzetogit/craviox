@@ -36,6 +36,16 @@ export const normalizeCategoryFoodTypeScope = (value, fallback = 'Both') => {
     return CATEGORY_FOOD_TYPE_SCOPES.includes(normalized) ? normalized : fallback;
 };
 
+/**
+ * Category diets a pure veg restaurant may file dishes under. "Both" is fine:
+ * the dish itself must still be Veg (checked separately).
+ */
+export const PURE_VEG_CATEGORY_SCOPES = ['Veg', 'Both'];
+// Strict on purpose: Prisma returns the Non-Veg scope as 'NonVeg', which
+// normalizeCategoryFoodTypeScope does not know and would turn into 'Both'.
+export const pureVegAllowsCategoryScope = (scope) =>
+    PURE_VEG_CATEGORY_SCOPES.includes(String(scope || '').trim());
+
 export const normalizeFoodTypeForCategory = (value) =>
     String(value || '').trim() === 'Veg' ? 'Veg' : 'Non-Veg';
 

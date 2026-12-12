@@ -98,6 +98,40 @@ test('the compact picker hides the restaurant\'s own unapproved categories', asy
     assert.ok(!ids.has(pending.id), 'an unapproved category is not selectable');
 });
 
+test('a pure veg restaurant picks from Veg and Both categories, never Non-Veg', async () => {
+    const veg = await makeRestaurant({ pureVegRestaurant: true });
+    const own = (name, foodTypeScope) => makeCategory({
+        name: `${name} ${Date.now()}`, restaurantId: veg.id, createdByRestaurantId: veg.id,
+        approvalStatus: 'approved', isApproved: true, foodTypeScope,
+    });
+    const vegCat = await own('VegOnly', 'Veg');
+    const bothCat = await own('Mixed', 'Both');
+    const nonVegCat = await own('Meat', 'NonVeg');
+
+    const { categories } = await listRestaurantCategories(veg.id, { compact: 'true' });
+    const ids = new Set(categories.map((c) => c._id));
+    assert.ok(ids.has(vegCat.id));
+    assert.ok(ids.has(bothCat.id), 'a Both category is offered to a pure veg restaurant');
+    assert.ok(!ids.has(nonVegCat.id));
+
+    const food = await createRestaurantFood(veg.id, {
+        name: 'Paneer Roll', price: 120, categoryId: bothCat.id, foodType: 'Veg',
+    });
+    created.foods.push(food.id);
+    await assert.rejects(
+        () => createRestaurantFood(veg.id, {
+            name: 'Chicken Roll', price: 150, categoryId: bothCat.id, foodType: 'Non-Veg',
+        }),
+        /only add veg items/,
+    );
+    await assert.rejects(
+        () => createRestaurantFood(veg.id, {
+            name: 'Aloo Roll', price: 90, categoryId: nonVegCat.id, foodType: 'Veg',
+        }),
+        /Category not found|Veg or Both/,
+    );
+});
+
 test('a pure veg restaurant cannot create a non-veg category', async () => {
     const veg = await makeRestaurant({ pureVegRestaurant: true });
 

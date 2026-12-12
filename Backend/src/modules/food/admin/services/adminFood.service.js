@@ -13,7 +13,7 @@ import {
     serializeFoodVariants,
     syncFoodVariants,
 } from './foodVariant.service.js';
-import { categoryAllowsFoodType } from '../../shared/categoryWorkflow.js';
+import { categoryAllowsFoodType, pureVegAllowsCategoryScope } from '../../shared/categoryWorkflow.js';
 
 /**
  * Admin-side dish management, extracted from admin.service.js.
@@ -115,8 +115,8 @@ const resolveAdminFoodCategory = async ({ categoryId, categoryName, foodType, pu
     if (!resolvedName) throw new ValidationError('Category is required');
 
     if (category?.foodTypeScope) {
-        if (pureVegRestaurant && category.foodTypeScope !== 'Veg') {
-            throw new ValidationError('Pure veg restaurants can only use veg categories');
+        if (pureVegRestaurant && !pureVegAllowsCategoryScope(category.foodTypeScope)) {
+            throw new ValidationError('Pure veg restaurants can only use Veg or Both categories');
         }
         if (!categoryAllowsFoodType(category.foodTypeScope, foodType)) {
             throw new ValidationError(
