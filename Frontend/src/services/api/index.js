@@ -1438,6 +1438,12 @@ export const restaurantAPI = {
       return Promise.reject(new Error("Phone and OTP are required"));
     return authService.verifyRestaurantOtp(phone, otp, fcmToken, platform);
   },
+  passwordLogin: (identifier, password, fcmToken = null, platform = "web") =>
+    authService.restaurantPasswordLogin(identifier, password, fcmToken, platform),
+  forgotPasswordRequestOtp: (identifier) =>
+    authService.restaurantForgotPasswordRequestOtp(identifier),
+  forgotPasswordReset: (identifier, otp, newPassword) =>
+    authService.restaurantForgotPasswordReset(identifier, otp, newPassword),
   getMe: () => authService.getMe("restaurant"),
   /** Restaurant dashboard: always fetch fresh profile data. */
   getCurrentRestaurant: () =>

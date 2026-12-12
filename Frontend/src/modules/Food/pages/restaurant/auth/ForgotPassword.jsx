@@ -1,425 +1,272 @@
-import { useState, useRef } from "react"
-import { useNavigate } from "react-router-dom"
-import { Mail, ArrowLeft, Lock, Eye, EyeOff } from "lucide-react"
+import { useEffect, useState } from "react"
+import { useNavigate, useLocation } from "react-router-dom"
+import { motion, useReducedMotion } from "framer-motion"
+import { Shield, Loader2, Eye, EyeOff, ArrowLeft } from "lucide-react"
 import { Button } from "@food/components/ui/button"
-import { Input } from "@food/components/ui/input"
 import { Label } from "@food/components/ui/label"
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@food/components/ui/card"
-import loginBg from "@food/assets/loginbanner.png"
 import { restaurantAPI } from "@food/api"
+import { useCompanyName } from "@food/hooks/useCompanyName"
+import RestaurantPartnerHero from "@food/components/restaurant/auth/RestaurantPartnerHero"
 
+const THEME = "#008078"
+const RESEND_SECONDS = 60
+
+const inputClass =
+  "h-12 w-full rounded-xl border border-gray-200 bg-white px-4 text-base font-medium text-gray-900 shadow-sm outline-none placeholder:text-gray-400 focus:ring-2 focus:ring-[#008078]/30"
+
+/**
+ * Forgot / set password for restaurant partners. Step 1 sends a code to the
+ * account's registered mobile; step 2 takes the code and the new password.
+ * Also how an existing restaurant (OTP-only so far) creates its first password.
+ */
 export default function RestaurantForgotPassword() {
+  const companyName = useCompanyName()
   const navigate = useNavigate()
-  const [step, setStep] = useState(1) // 1: email, 2: OTP, 3: new password
-  const [email, setEmail] = useState("")
-  const [otp, setOtp] = useState(["", "", "", "", "", ""])
+  const location = useLocation()
+  const prefersReducedMotion = useReducedMotion()
+  const [step, setStep] = useState(1)
+  const [identifier, setIdentifier] = useState(() => location.state?.identifier || "")
+  const [otp, setOtp] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState("")
-  const [resendTimer, setResendTimer] = useState(0)
-  const inputRefs = useRef(Array(6).fill(null).map(() => null))
+  const [resendIn, setResendIn] = useState(0)
 
-  const handleEmailSubmit = async (e) => {
-    e.preventDefault()
-    setError("")
-    
-    if (!email.trim()) {
-      setError("Email is required")
+  useEffect(() => {
+    if (resendIn <= 0) return undefined
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000)
+    return () => clearTimeout(t)
+  }, [resendIn])
+
+  const errorMessage = (err, fallback) =>
+    err?.response?.data?.message || err?.response?.data?.error || err?.message || fallback
+
+  const requestCode = async (e) => {
+    e?.preventDefault()
+    if (!identifier.trim()) {
+      setError("Enter your email or registered mobile number")
       return
     }
-
+    setError("")
     setIsLoading(true)
     try {
-      await restaurantAPI.sendOTP(null, "reset-password", email)
+      await restaurantAPI.forgotPasswordRequestOtp(identifier)
       setStep(2)
-      setResendTimer(60)
-      const timer = setInterval(() => {
-        if (typeof document !== "undefined" && document.hidden) return
-        setResendTimer((prev) => {
-          if (prev <= 1) {
-            clearInterval(timer)
-            return 0
-          }
-          return prev - 1
-        })
-      }, 1000)
+      setResendIn(RESEND_SECONDS)
     } catch (err) {
-      const message =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        "Failed to send OTP. Please try again."
-      setError(message)
+      setError(errorMessage(err, "Could not send the code. Please try again."))
     } finally {
       setIsLoading(false)
     }
   }
 
-  const handleOtpChange = (index, value) => {
-    if (!/^\d*$/.test(value)) return
-    
-    const newOtp = [...otp]
-    newOtp[index] = value.slice(-1)
-    setOtp(newOtp)
-
-    if (value && index < 5) {
-      inputRefs.current[index + 1]?.focus()
-    }
-  }
-
-  const handleOtpKeyDown = (index, e) => {
-    if (e.key === "Backspace" && !otp[index] && index > 0) {
-      inputRefs.current[index - 1]?.focus()
-    }
-  }
-
-  const handleOtpPaste = (e) => {
+  const resetPassword = async (e) => {
     e.preventDefault()
-    const pastedData = e.clipboardData.getData("text")
-    const digits = pastedData.replace(/\D/g, "").slice(0, 6).split("")
-    const newOtp = [...otp]
-    digits.forEach((digit, i) => {
-      if (i < 6) {
-        newOtp[i] = digit
-      }
-    })
-    setOtp(newOtp)
-    if (digits.length === 6) {
-      inputRefs.current[5]?.focus()
-    } else {
-      inputRefs.current[digits.length]?.focus()
-    }
-  }
-
-  const handleOtpSubmit = async (e) => {
-    e.preventDefault()
-    setError("")
-    
-    const otpCode = otp.join("")
-    if (otpCode.length !== 6) {
-      setError("Please enter the complete OTP")
+    if (otp.length < 4) {
+      setError("Enter the code sent to your registered mobile")
       return
     }
-
-    setIsLoading(true)
-    try {
-      await restaurantAPI.verifyOTP(null, otpCode, "reset-password", null, email)
-      setStep(3)
-    } catch (err) {
-      const message =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        "Invalid OTP. Please try again."
-      setError(message)
-      setOtp(["", "", "", "", "", ""])
-      inputRefs.current[0]?.focus()
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleResendOtp = async () => {
-    if (resendTimer > 0) return
-    
-    setIsLoading(true)
-    setError("")
-    try {
-      await restaurantAPI.sendOTP(null, "reset-password", email)
-      setResendTimer(60)
-      const timer = setInterval(() => {
-        if (typeof document !== "undefined" && document.hidden) return
-        setResendTimer((prev) => {
-          if (prev <= 1) {
-            clearInterval(timer)
-            return 0
-          }
-          return prev - 1
-        })
-      }, 1000)
-    } catch (err) {
-      const message =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        "Failed to resend OTP. Please try again."
-      setError(message)
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handlePasswordSubmit = async (e) => {
-    e.preventDefault()
-    setError("")
-    
-    if (!newPassword || !confirmPassword) {
-      setError("Please fill in all fields")
+    if (newPassword.length < 8) {
+      setError("Password must be at least 8 characters")
       return
     }
-
-    if (newPassword.length < 6) {
-      setError("Password must be at least 6 characters long")
-      return
-    }
-
     if (newPassword !== confirmPassword) {
       setError("Passwords do not match")
       return
     }
-
+    setError("")
     setIsLoading(true)
     try {
-      const response = await restaurantAPI.resetPassword(email, otp.join(""), newPassword)
-
-      const data = response?.data || {}
-      if (!data.success) {
-        throw new Error(data.message || "Failed to reset password")
-      }
-
-      navigate("/restaurant/login", {
-        state: { message: "Password reset successfully. Please login with your new password." },
+      await restaurantAPI.forgotPasswordReset(identifier, otp, newPassword)
+      sessionStorage.setItem("restaurantLoginMode", "password")
+      navigate("/food/restaurant/login", {
+        replace: true,
+        state: {
+          mode: "password",
+          identifier: identifier.trim(),
+          message: "Password set. Sign in with your new password.",
+        },
       })
     } catch (err) {
-      const message =
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        err?.message ||
-        "Failed to reset password. Please try again."
-      setError(message)
+      setError(errorMessage(err, "Could not set the password. Please try again."))
     } finally {
       setIsLoading(false)
     }
   }
 
+  const formMotion = prefersReducedMotion
+    ? {}
+    : { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.35, ease: "easeOut" } }
+
   return (
-    <div className="h-screen w-full flex bg-white overflow-hidden">
-      {/* Left image section */}
-      <div className="hidden lg:flex lg:w-1/2 relative">
-        <img
-          src={loginBg}
-          alt="Restaurant background"
-          className="w-full h-full object-cover"
-        />
-        <div className="absolute inset-0 flex items-center text-white pointer-events-none">
-          <div className="bg-primary-orange/80 rounded-r-full py-10 xl:py-20 pl-10 xl:pl-14 pr-10 xl:pr-20 max-w-[70%] shadow-xl backdrop-blur-[1px]">
-            <h1 className="text-3xl xl:text-4xl font-extrabold mb-4 tracking-wide leading-tight">
-              RESET YOUR
-              <br />
-              PASSWORD
-            </h1>
-            <p className="text-base xl:text-lg opacity-95 max-w-xl">
-              Follow the steps to securely reset your restaurant panel password.
-            </p>
-          </div>
-        </div>
+    <div className="flex h-[100dvh] overflow-hidden bg-white">
+      <div className="hidden h-full lg:block lg:w-1/2">
+        <RestaurantPartnerHero themeColor={THEME} />
       </div>
 
-      {/* Right form section */}
-      <div className="w-full lg:w-1/2 h-full flex flex-col items-center justify-center px-6 sm:px-10 lg:px-16">
-        <Card className="w-full max-w-lg bg-white/80 backdrop-blur-sm border border-gray-200 shadow-xl">
-          <CardHeader>
-            <CardTitle className="text-2xl sm:text-3xl font-semibold text-gray-900">
-              {step === 1 && "Forgot Password"}
-              {step === 2 && "Verify OTP"}
-              {step === 3 && "Reset Password"}
-            </CardTitle>
-            <CardDescription className="text-sm text-gray-500">
-              {step === 1 && "Enter your email to receive a verification code"}
-              {step === 2 && "Enter the 6-digit code sent to your email"}
-              {step === 3 && "Enter your new password"}
-            </CardDescription>
-          </CardHeader>
+      <div className="flex h-full w-full flex-col bg-[#F0F2F5] lg:w-1/2">
+        <div className="relative shrink-0 overflow-hidden px-6 py-5 lg:hidden" style={{ backgroundColor: "#141018" }}>
+          <div className="relative flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ backgroundColor: `${THEME}20` }}>
+              <Shield className="h-3.5 w-3.5" style={{ color: THEME }} aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-[10px] font-medium text-white/50">Partner Portal</p>
+              <p className="text-sm font-semibold text-white">{companyName}</p>
+            </div>
+          </div>
+        </div>
 
-          <CardContent className="space-y-6">
-            {error && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                {error}
-              </div>
-            )}
+        <div className="flex flex-1 items-center justify-center overflow-y-auto px-5 py-8 sm:px-10">
+          <motion.div {...formMotion} className="my-auto w-full max-w-[380px]">
+            <button
+              type="button"
+              onClick={() => (step === 2 ? (setStep(1), setError("")) : navigate("/food/restaurant/login"))}
+              className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-800"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              {step === 2 ? "Change email or mobile" : "Back to sign in"}
+            </button>
 
-            {step === 1 && (
-              <form onSubmit={handleEmailSubmit} className="space-y-5">
-                <div className="space-y-1.5">
-                  <Label htmlFor="email" className="text-sm font-medium text-gray-700">
-                    Email Address
-                  </Label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-3 flex items-center text-gray-400 pointer-events-none">
-                      <Mail className="h-4 w-4" />
-                    </span>
-                    <Input
-                      id="email"
-                      type="email"
-                      placeholder="restaurant@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      disabled={isLoading}
-                      autoComplete="email"
-                      required
-                      className="h-11 pl-9 border-gray-300 rounded-md"
+            <div className="mb-6">
+              <h2 className="text-2xl font-bold tracking-tight text-gray-900">
+                {step === 1 ? "Set or reset password" : "Create your password"}
+              </h2>
+              <p className="mt-1 text-sm text-gray-500">
+                {step === 1
+                  ? "We'll send a code to the mobile number registered with your restaurant."
+                  : `If an account matches ${identifier.trim()}, a code has been sent to its registered mobile.`}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-[0_4px_24px_rgba(0,0,0,0.08)] sm:p-7">
+              {error && (
+                <div role="alert" className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+                  {error}
+                </div>
+              )}
+
+              {step === 1 ? (
+                <form onSubmit={requestCode} className="space-y-4" noValidate>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reset-identifier" className="text-sm font-medium text-gray-700">
+                      Email or mobile number
+                    </Label>
+                    <input
+                      id="reset-identifier"
+                      type="text"
+                      autoComplete="username"
+                      placeholder="you@restaurant.com"
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      className={inputClass}
+                      style={{ caretColor: THEME }}
+                      autoFocus
                     />
                   </div>
-                </div>
+                  <Button
+                    type="submit"
+                    disabled={isLoading || !identifier.trim()}
+                    variant="ghost"
+                    className="h-12 w-full rounded-xl border-0 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
+                    style={{ backgroundColor: THEME }}
+                  >
+                    {isLoading ? <><Loader2 className="h-4 w-4 animate-spin" /> Sending code...</> : "Send code"}
+                  </Button>
+                </form>
+              ) : (
+                <form onSubmit={resetPassword} className="space-y-4" noValidate>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reset-otp" className="text-sm font-medium text-gray-700">
+                      Code from SMS
+                    </Label>
+                    <input
+                      id="reset-otp"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      placeholder="Enter code"
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      className={`${inputClass} tracking-[0.3em]`}
+                      style={{ caretColor: THEME }}
+                      autoFocus
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={resendIn > 0 || isLoading}
+                        onClick={requestCode}
+                        className="text-xs font-semibold text-[#008078] hover:underline disabled:text-gray-400 disabled:no-underline"
+                      >
+                        {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
+                      </button>
+                    </div>
+                  </div>
 
-                <Button
-                  type="submit"
-                  className="h-11 w-full bg-primary-orange hover:bg-primary-orange/90 text-white"
-                  disabled={isLoading}
-                >
-                  {isLoading ? "Sending..." : "Send Verification Code"}
-                </Button>
-              </form>
-            )}
-
-            {step === 2 && (
-              <form onSubmit={handleOtpSubmit} className="space-y-5">
-                <div className="space-y-4">
-                  <Label className="text-sm font-medium text-gray-700 text-center block">
-                    Enter Verification Code
-                  </Label>
-                  <div className="flex justify-center gap-2">
-                    {otp.map((digit, index) => (
-                      <Input
-                        key={index}
-                        ref={(el) => {
-                          if (inputRefs.current) {
-                            inputRefs.current[index] = el
-                          }
-                        }}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={1}
-                        value={digit}
-                        onChange={(e) => handleOtpChange(index, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                        onPaste={index === 0 ? handleOtpPaste : undefined}
-                        className="h-14 w-14 text-center text-2xl font-semibold border-2 focus-visible:ring-2 focus-visible:ring-primary-orange"
-                        disabled={isLoading}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reset-password" className="text-sm font-medium text-gray-700">
+                      New password
+                    </Label>
+                    <div className="flex overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm focus-within:ring-2 focus-within:ring-[#008078]/30">
+                      <input
+                        id="reset-password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="new-password"
+                        placeholder="At least 8 characters"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        className="h-12 w-full border-0 bg-transparent px-4 text-base font-medium text-gray-900 outline-none placeholder:text-gray-400"
+                        style={{ caretColor: THEME }}
                       />
-                    ))}
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="px-3 text-gray-400 hover:text-gray-600"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-sm text-gray-500 text-center">
-                    Code sent to <span className="font-medium">{email}</span>
-                  </p>
-                </div>
 
-                <div className="flex items-center justify-between text-sm">
-                  <button
-                    type="button"
-                    onClick={() => setStep(1)}
-                    className="flex items-center gap-2 text-primary-orange hover:text-primary-orange/80 transition-colors"
-                    disabled={isLoading}
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                    Change email
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleResendOtp}
-                    disabled={resendTimer > 0 || isLoading}
-                    className="text-primary-orange hover:underline font-medium disabled:text-gray-400 disabled:no-underline"
-                  >
-                    {resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend code"}
-                  </button>
-                </div>
-
-                <Button
-                  type="submit"
-                  className="h-11 w-full bg-primary-orange hover:bg-primary-orange/90 text-white"
-                  disabled={isLoading}
-                >
-                  {isLoading ? "Verifying..." : "Verify Code"}
-                </Button>
-              </form>
-            )}
-
-            {step === 3 && (
-              <form onSubmit={handlePasswordSubmit} className="space-y-5">
-                <div className="space-y-1.5">
-                  <Label htmlFor="newPassword" className="text-sm font-medium text-gray-700">
-                    New Password
-                  </Label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-3 flex items-center text-gray-400 pointer-events-none">
-                      <Lock className="h-4 w-4" />
-                    </span>
-                    <Input
-                      id="newPassword"
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reset-confirm" className="text-sm font-medium text-gray-700">
+                      Confirm password
+                    </Label>
+                    <input
+                      id="reset-confirm"
                       type={showPassword ? "text" : "password"}
-                      placeholder="Enter new password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      disabled={isLoading}
                       autoComplete="new-password"
-                      required
-                      className="h-11 pl-9 pr-10 border-gray-300 rounded-md"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-800"
-                      disabled={isLoading}
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="confirmPassword" className="text-sm font-medium text-gray-700">
-                    Confirm Password
-                  </Label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-3 flex items-center text-gray-400 pointer-events-none">
-                      <Lock className="h-4 w-4" />
-                    </span>
-                    <Input
-                      id="confirmPassword"
-                      type={showConfirmPassword ? "text" : "password"}
-                      placeholder="Confirm new password"
+                      placeholder="Re-enter password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      disabled={isLoading}
-                      autoComplete="new-password"
-                      required
-                      className="h-11 pl-9 pr-10 border-gray-300 rounded-md"
+                      className={inputClass}
+                      style={{ caretColor: THEME }}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-800"
-                      disabled={isLoading}
-                    >
-                      {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
                   </div>
-                </div>
 
-                <Button
-                  type="submit"
-                  className="h-11 w-full bg-primary-orange hover:bg-primary-orange/90 text-white"
-                  disabled={isLoading}
-                >
-                  {isLoading ? "Resetting..." : "Reset Password"}
-                </Button>
-              </form>
-            )}
-
-            <div className="pt-4 border-t">
-              <button
-                onClick={() => navigate("/restaurant/login")}
-                className="flex items-center gap-2 text-sm text-primary-orange hover:text-primary-orange/80 transition-colors"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Back to login
-              </button>
+                  <Button
+                    type="submit"
+                    disabled={isLoading || otp.length < 4 || !newPassword || !confirmPassword}
+                    variant="ghost"
+                    className="h-12 w-full rounded-xl border-0 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
+                    style={{ backgroundColor: THEME }}
+                  >
+                    {isLoading ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving...</> : "Set password"}
+                  </Button>
+                </form>
+              )}
             </div>
-          </CardContent>
-        </Card>
+
+            <p className="mt-5 text-center text-xs text-gray-400">
+              Setting a password signs this restaurant out on other devices.
+            </p>
+          </motion.div>
+        </div>
       </div>
     </div>
   )

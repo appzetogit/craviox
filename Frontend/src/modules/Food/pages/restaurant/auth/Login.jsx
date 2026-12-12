@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react"
-import { useNavigate, Link } from "react-router-dom"
+import { useNavigate, useLocation, Link } from "react-router-dom"
 import { motion, useReducedMotion } from "framer-motion"
-import { Shield, Loader2 } from "lucide-react"
+import { Shield, Loader2, Eye, EyeOff } from "lucide-react"
 import { Button } from "@food/components/ui/button"
 import { Label } from "@food/components/ui/label"
 import { restaurantAPI } from "@food/api"
+import {
+  setAuthData as setRestaurantAuthData,
+  setRestaurantPendingPhone,
+} from "@food/utils/auth"
+import { resolveDeviceFcmToken, registerWebPushForCurrentModule } from "@food/utils/firebaseMessaging"
 import { useCompanyName } from "@food/hooks/useCompanyName"
 import { loadBusinessSettings, getModuleLogoUrl } from "@food/utils/businessSettings"
 import RestaurantPartnerHero from "@food/components/restaurant/auth/RestaurantPartnerHero"
@@ -26,9 +31,86 @@ export default function RestaurantLogin() {
       countryCode: DEFAULT_COUNTRY_CODE,
     }
   })
+  const location = useLocation()
   const [error, setError] = useState("")
   const [isSending, setIsSending] = useState(false)
   const [keyboardInset, setKeyboardInset] = useState(0)
+  // "otp" (mobile + SMS code) or "password" (email/mobile + password).
+  const [mode, setMode] = useState(
+    () => location.state?.mode || sessionStorage.getItem("restaurantLoginMode") || "otp"
+  )
+  const [identifier, setIdentifier] = useState(() => location.state?.identifier || "")
+  const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
+  const [passwordNotSet, setPasswordNotSet] = useState(false)
+  const [isLoggingIn, setIsLoggingIn] = useState(false)
+  const notice = location.state?.message || ""
+
+  const switchMode = (next) => {
+    setMode(next)
+    sessionStorage.setItem("restaurantLoginMode", next)
+    setError("")
+    setPasswordNotSet(false)
+  }
+
+  const handlePasswordLogin = async (e) => {
+    e?.preventDefault()
+    if (!identifier.trim() || !password) {
+      setError("Enter your email or mobile number and password")
+      return
+    }
+    setError("")
+    setPasswordNotSet(false)
+    setIsLoggingIn(true)
+    try {
+      let fcmToken = null
+      let platform = "web"
+      try {
+        const resolved = await resolveDeviceFcmToken("restaurant", { allowPrompt: true })
+        fcmToken = resolved?.token || null
+        platform = resolved?.platform || "web"
+      } catch {
+        // Log in even without push notifications.
+      }
+
+      const response = await restaurantAPI.passwordLogin(identifier, password, fcmToken, platform)
+      const data = response?.data?.data || response?.data
+      const accessToken = data?.accessToken
+      const restaurant = data?.user ?? data?.restaurant
+      if (!accessToken || !restaurant) {
+        setError("Login failed. Please try again.")
+        return
+      }
+      setRestaurantAuthData("restaurant", accessToken, restaurant, data?.refreshToken ?? null)
+      window.dispatchEvent(new Event("restaurantAuthChanged"))
+      sessionStorage.removeItem("restaurantAuthData")
+      sessionStorage.removeItem("restaurantLoginPhone")
+      registerWebPushForCurrentModule("/food/restaurant", { force: true }).catch(() => {})
+      navigate("/food/restaurant", { replace: true })
+    } catch (err) {
+      const body = err?.response?.data || {}
+      const message = body.message || body.error || err?.message || "Login failed"
+      if (body.errorCode === "PASSWORD_NOT_SET" || /set your password/i.test(message)) {
+        setPasswordNotSet(true)
+        setError("No password is set for this account yet. Set one with a code sent to your registered mobile.")
+        return
+      }
+      if (/pending approval/i.test(message)) {
+        setRestaurantPendingPhone(identifier.trim())
+        navigate("/food/restaurant/pending-verification", {
+          replace: true,
+          state: { phone: identifier.trim() },
+        })
+        return
+      }
+      setError(err?.response?.status === 401 ? "Incorrect email/mobile or password" : message)
+    } finally {
+      setIsLoggingIn(false)
+    }
+  }
+
+  const goToSetPassword = () =>
+    navigate("/food/restaurant/forgot-password", { state: { identifier: identifier.trim() } })
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -171,11 +253,125 @@ export default function RestaurantLogin() {
               </div>
               <h2 className="text-2xl font-bold tracking-tight text-gray-900">Partner sign in</h2>
               <p className="mt-1 text-sm text-gray-500">
-                Enter your registered mobile number to receive a secure OTP
+                {mode === "password"
+                  ? "Sign in with your email or mobile number and password"
+                  : "Enter your registered mobile number to receive a secure OTP"}
               </p>
             </div>
 
             <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-[0_4px_24px_rgba(0,0,0,0.08)] sm:p-7">
+              <div role="tablist" aria-label="Sign-in method" className="mb-5 grid grid-cols-2 rounded-xl bg-gray-100 p-1">
+                {[
+                  { key: "otp", label: "Mobile OTP" },
+                  { key: "password", label: "Email & password" },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === tab.key}
+                    onClick={() => switchMode(tab.key)}
+                    className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
+                      mode === tab.key ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {notice && !error && (
+                <div role="status" className="mb-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+                  {notice}
+                </div>
+              )}
+
+              {mode === "password" ? (
+                <form onSubmit={handlePasswordLogin} className="space-y-4" noValidate>
+                  {error && (
+                    <div role="alert" className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+                      {error}
+                      {passwordNotSet && (
+                        <button
+                          type="button"
+                          onClick={goToSetPassword}
+                          className="mt-2 block font-semibold underline"
+                        >
+                          Set password now
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="restaurant-identifier" className="text-sm font-medium text-gray-700">
+                      Email or mobile number
+                    </Label>
+                    <input
+                      id="restaurant-identifier"
+                      type="text"
+                      autoComplete="username"
+                      placeholder="you@restaurant.com"
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      className="h-12 w-full rounded-xl border border-gray-200 bg-white px-4 text-base font-medium text-gray-900 shadow-sm outline-none placeholder:text-gray-400 focus:ring-2 focus:ring-[#008078]/30"
+                      style={{ caretColor: THEME }}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="restaurant-password" className="text-sm font-medium text-gray-700">
+                      Password
+                    </Label>
+                    <div className="flex overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm focus-within:ring-2 focus-within:ring-[#008078]/30">
+                      <input
+                        id="restaurant-password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        placeholder="••••••••"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="h-12 w-full border-0 bg-transparent px-4 text-base font-medium text-gray-900 outline-none placeholder:text-gray-400"
+                        style={{ caretColor: THEME }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="px-3 text-gray-400 hover:text-gray-600"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={goToSetPassword}
+                        className="text-xs font-semibold text-[#008078] hover:underline"
+                      >
+                        Forgot or set password?
+                      </button>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    disabled={isLoggingIn || !identifier.trim() || !password}
+                    variant="ghost"
+                    className="h-12 w-full cursor-pointer rounded-xl border-0 text-sm font-semibold text-white shadow-sm transition-all hover:opacity-90 disabled:opacity-50"
+                    style={{ backgroundColor: THEME }}
+                  >
+                    {isLoggingIn ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Signing in...
+                      </>
+                    ) : (
+                      "Sign in"
+                    )}
+                  </Button>
+                </form>
+              ) : (
               <div className="space-y-4">
                 {error && (
                   <div role="alert" className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
@@ -224,6 +420,7 @@ export default function RestaurantLogin() {
                   )}
                 </Button>
               </div>
+              )}
             </div>
 
             <footer className="mt-5 space-y-2 text-center">

@@ -190,6 +190,34 @@ export function verifyRestaurantOtp(phone, otp, fcmToken = null, platform = "web
 }
 
 /**
+ * Restaurant password login. `identifier` is the owner email or registered
+ * mobile number; the backend answers 403 PASSWORD_NOT_SET when the account
+ * exists but has no password yet.
+ */
+export function restaurantPasswordLogin(identifier, password, fcmToken = null, platform = "web") {
+  return apiClient.post("/food/auth/restaurant/login", {
+    identifier: String(identifier || "").trim(),
+    password,
+    ...(fcmToken ? { fcmToken, platform } : {}),
+  });
+}
+
+/** Sends a code to the account's registered mobile; same reply whether or not it exists. */
+export function restaurantForgotPasswordRequestOtp(identifier) {
+  return apiClient.post("/food/auth/restaurant/forgot-password/request-otp", {
+    identifier: String(identifier || "").trim(),
+  });
+}
+
+export function restaurantForgotPasswordReset(identifier, otp, newPassword) {
+  return apiClient.post("/food/auth/restaurant/forgot-password/reset", {
+    identifier: String(identifier || "").trim(),
+    otp: String(otp || "").replace(/\D/g, "").slice(0, 6),
+    newPassword,
+  });
+}
+
+/**
  * Delivery partner OTP auth (backend: same phone + 4-digit OTP).
  */
 export function requestDeliveryOtp(phone) {
