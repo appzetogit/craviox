@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useLocation } from "react-router-dom"
 import useRestaurantBackNavigation from "@food/hooks/useRestaurantBackNavigation"
-import { ChevronLeft, Loader2, Send } from "lucide-react"
+import { ChevronLeft, ImagePlus, Loader2, Send, X } from "lucide-react"
 import { restaurantAPI } from "@food/api"
 import BottomNavOrders from "@food/components/restaurant/BottomNavOrders"
 import SupportChat from "@food/components/shared/SupportChat"
@@ -28,6 +29,8 @@ const STATUS_OPTIONS = [
   { value: "resolved", label: "Resolved" },
 ]
 
+const MAX_IMAGES = 5
+
 const getStatusStyle = (status) => {
   if (status === "resolved") return "bg-emerald-100 text-emerald-700 border-emerald-200"
   if (status === "in-progress") return "bg-blue-100 text-blue-700 border-blue-200"
@@ -36,14 +39,20 @@ const getStatusStyle = (status) => {
 
 export default function RestaurantSupport() {
   const goBack = useRestaurantBackNavigation()
+  // Outlet info's "Request change" opens this page with the form prefilled.
+  const prefill = useLocation().state?.prefill
+  const formRef = useRef(null)
+  const imageInputRef = useRef(null)
+  const [images, setImages] = useState([]) // uploaded screenshot URLs
+  const [uploadingImages, setUploadingImages] = useState(false)
   const [tickets, setTickets] = useState([])
   const [chatOpen, setChatOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [statusFilter, setStatusFilter] = useState("")
   const [form, setForm] = useState({
-    category: "orders",
-    issueType: "",
+    category: prefill?.category || "orders",
+    issueType: prefill?.issueType || "",
     subject: "",
     orderRef: "",
     priority: "medium",
@@ -80,6 +89,32 @@ export default function RestaurantSupport() {
     loadTickets()
   }, [statusFilter])
 
+  useEffect(() => {
+    if (prefill) formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }, [prefill])
+
+  const handleAddImages = async (files) => {
+    const room = MAX_IMAGES - images.length
+    const picked = files.filter((file) => file.type.startsWith("image/")).slice(0, room)
+    if (files.length > room) toast.error(`Up to ${MAX_IMAGES} images per ticket`)
+    if (!picked.length) return
+    setUploadingImages(true)
+    try {
+      for (const file of picked) {
+        const formData = new FormData()
+        formData.append("file", file)
+        const res = await restaurantAPI.uploadAttachment(formData)
+        const url = res?.data?.data?.url
+        if (url) setImages((prev) => [...prev, url])
+      }
+    } catch (error) {
+      toast.error(error?.response?.data?.message || "Could not upload the image")
+    } finally {
+      setUploadingImages(false)
+      if (imageInputRef.current) imageInputRef.current.value = ""
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!form.issueType.trim()) {
@@ -95,9 +130,11 @@ export default function RestaurantSupport() {
         orderRef: form.orderRef.trim(),
         priority: form.priority,
         description: form.description.trim(),
+        attachments: images,
       })
       toast.success("Support ticket submitted")
       setForm((prev) => ({ ...prev, issueType: "", subject: "", orderRef: "", description: "" }))
+      setImages([])
       await loadTickets()
     } catch (error) {
       toast.error(error?.response?.data?.message || "Failed to submit support ticket")
@@ -168,7 +205,7 @@ export default function RestaurantSupport() {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 md:p-6 md:shadow-sm">
+        <form ref={formRef} onSubmit={handleSubmit} className="scroll-mt-24 bg-white rounded-2xl border border-slate-200 p-4 space-y-3 md:p-6 md:shadow-sm">
           <h2 className="text-sm font-bold text-slate-900 md:text-base">Raise support ticket</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <select
@@ -222,9 +259,46 @@ export default function RestaurantSupport() {
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm min-h-24 resize-none md:min-h-32"
             maxLength={1000}
           />
+          <div>
+            <p className="mb-1.5 text-xs text-slate-500">Screenshots / images (optional, up to {MAX_IMAGES})</p>
+            <div className="flex flex-wrap gap-2">
+              {images.map((url) => (
+                <div key={url} className="relative h-16 w-16 overflow-hidden rounded-lg border border-slate-200">
+                  <img src={url} alt="Attachment" className="h-full w-full object-cover" />
+                  <button
+                    type="button"
+                    aria-label="Remove image"
+                    onClick={() => setImages((prev) => prev.filter((u) => u !== url))}
+                    className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+              {images.length < MAX_IMAGES && (
+                <button
+                  type="button"
+                  onClick={() => imageInputRef.current?.click()}
+                  disabled={uploadingImages}
+                  className="flex h-16 w-16 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-slate-400 text-[10px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {uploadingImages ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                  {uploadingImages ? "Uploading" : "Add"}
+                </button>
+              )}
+            </div>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => handleAddImages(Array.from(e.target.files || []))}
+            />
+          </div>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || uploadingImages}
             className="w-full rounded-lg text-white py-2.5 text-sm font-semibold disabled:opacity-60 flex items-center justify-center gap-2"
             style={{
               background: "linear-gradient(135deg, rgba(var(--module-theme-rgb,37,99,235),0.9), var(--module-theme-color,#2563EB))",
@@ -291,11 +365,22 @@ export default function RestaurantSupport() {
                       {ticket.description}
                     </p>
                   ) : null}
+                  {Array.isArray(ticket.attachments) && ticket.attachments.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {ticket.attachments.map((url) => (
+                        <a key={url} href={url} target="_blank" rel="noreferrer" className="block h-14 w-14 overflow-hidden rounded-lg border border-slate-200">
+                          <img src={url} alt="Attachment" className="h-full w-full object-cover" />
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
                   {ticket.adminResponse ? (
                     <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-2.5">
-                      <p className="text-[11px] font-semibold text-blue-700 uppercase">Admin response</p>
+                      <p className="text-[11px] font-semibold text-blue-700 uppercase">Message from Craviox</p>
                       <p className="text-sm text-blue-900 mt-1 whitespace-pre-wrap">{ticket.adminResponse}</p>
                     </div>
+                  ) : ticket.status !== "resolved" ? (
+                    <p className="mt-3 text-xs text-slate-500">Craviox has not replied yet. You will get a notification when we do.</p>
                   ) : null}
                 </div>
               ))}

@@ -689,6 +689,14 @@ export default function OutletInfo() {
   }
 
   // Handle edit name dialog
+  // Approved restaurants: only the name, basic details and timings are edited here;
+  // everything else goes through a ticket to Craviox (backend: restaurantProfileLock.js).
+  const profileLocked = restaurantData?.profileLockedByAdmin === true
+  const requestChange = () =>
+    navigate("/food/restaurant/help-centre/support", {
+      state: { prefill: { category: "restaurant", issueType: "Change outlet details" } },
+    })
+
   const handleOpenEditDialog = () => {
     setEditNameValue(restaurantName)
     setShowEditNameDialog(true)
@@ -1055,7 +1063,7 @@ export default function OutletInfo() {
             onChange={(e) => handleProfileImageReplace(e.target.files?.[0])}
           />
 
-          <div className="absolute right-4 bottom-4 z-20 flex items-center gap-2">
+          {!profileLocked && (<div className="absolute right-4 bottom-4 z-20 flex items-center gap-2">
             <button
               onClick={() => handleImageClick('profile', profileImageInputRef, "Add Outlet Image")}
               disabled={uploadingImage}
@@ -1070,7 +1078,7 @@ export default function OutletInfo() {
             >
               Remove
             </button>
-          </div>
+          </div>)}
         </div>
 
         {/* Desktop profile strip */}
@@ -1112,7 +1120,7 @@ export default function OutletInfo() {
                 <p className="text-xs text-slate-500 self-center">No images</p>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            {!profileLocked && (<div className="flex items-center gap-2">
               <button
                 onClick={() => handleImageClick('cover', menuImageInputRef, "Add Cover Image", true)}
                 disabled={uploadingImage}
@@ -1130,7 +1138,7 @@ export default function OutletInfo() {
               >
                 Delete
               </button>
-            </div>
+            </div>)}
           </div>
         </div>
 
@@ -1161,6 +1169,11 @@ export default function OutletInfo() {
         <div className="px-4 py-4 md:px-0 md:pt-6 md:pb-4">
           <h2 className="text-base font-bold text-gray-900 md:text-lg">Restaurant Information</h2>
           <p className="text-sm text-gray-500 mt-1">All onboarding and profile details at one place.</p>
+          {profileLocked && (
+            <div className="mt-3 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm text-blue-900">
+              You can change the restaurant name, basic details and outlet timings here. Everything else is updated by Craviox: tap <b>Request change</b> to raise a ticket, attach a screenshot if it helps, and you will see our reply in Help &amp; support.
+            </div>
+          )}
         </div>
 
         <div className="px-4 pb-6 space-y-3 md:grid md:grid-cols-2 md:gap-6 md:space-y-0 md:px-0 md:pb-10">
@@ -1215,7 +1228,10 @@ export default function OutletInfo() {
           </div>
 
           <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm md:shadow-md">
-            <h3 className="text-sm font-semibold text-slate-900 mb-3">Address and location</h3>
+            <div className="flex items-start justify-between mb-3">
+              <h3 className="text-sm font-semibold text-slate-900">Address and location</h3>
+              {profileLocked && <button onClick={requestChange} className="text-blue-600 text-sm font-medium hover:underline">Request change</button>}
+            </div>
             <div className="space-y-2">
               <div><p className="text-xs text-slate-500">Full address</p><p className="text-sm font-medium text-slate-900">{direct(fullAddress)}</p></div>
               {String(restaurantData?.locationUpdateStatus || "").toLowerCase() === "pending" ? (
@@ -1234,7 +1250,7 @@ export default function OutletInfo() {
                   {getApprovalLabel(getSectionStatus("compliance"))}
                 </span>
               </div>
-              <button onClick={() => setShowEditComplianceDialog(true)} className="text-blue-600 text-sm font-medium hover:underline">Edit</button>
+              {profileLocked ? <button onClick={requestChange} className="text-blue-600 text-sm font-medium hover:underline">Request change</button> : <button onClick={() => setShowEditComplianceDialog(true)} className="text-blue-600 text-sm font-medium hover:underline">Edit</button>}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><p className="text-xs text-slate-500">PAN number</p><p className="text-sm font-medium text-slate-900">{direct(restaurantData?.panNumber)}</p></div>
@@ -1244,7 +1260,7 @@ export default function OutletInfo() {
                   <div><p className="text-xs text-slate-500">GST number</p><p className="text-sm font-medium text-slate-900">{direct(restaurantData?.gstNumber)}</p></div>
                   <div><p className="text-xs text-slate-500">GST legal name</p><p className="text-sm font-medium text-slate-900">{direct(restaurantData?.gstLegalName)}</p></div>
                   <div className="sm:col-span-2"><p className="text-xs text-slate-500">GST address</p><p className="text-sm font-medium text-slate-900">{direct(restaurantData?.gstAddress)}</p></div>
-                  <div className="sm:col-span-2">
+                  {!profileLocked && (<div className="sm:col-span-2">
                     <p className="text-xs text-slate-500">GST document</p>
                     <div className="mt-1 flex items-center gap-3">
                       {gstDocUrl ? (
@@ -1279,12 +1295,12 @@ export default function OutletInfo() {
                         {uploadingDocType === "gst" ? "Uploading..." : "Upload"}
                       </button>
                     </div>
-                  </div>
+                  </div>)}
                 </>
               ) : null}
               <div><p className="text-xs text-slate-500">FSSAI number</p><p className="text-sm font-medium text-slate-900">{direct(restaurantData?.fssaiNumber)}</p></div>
               <div><p className="text-xs text-slate-500">FSSAI expiry</p><p className="text-sm font-medium text-slate-900">{formatDate(restaurantData?.fssaiExpiry)}</p></div>
-              <div className="sm:col-span-2">
+              {!profileLocked && (<div className="sm:col-span-2">
                 <p className="text-xs text-slate-500">FSSAI document</p>
                 <div className="mt-1 flex items-center gap-3">
                   {fssaiDocUrl ? (
@@ -1319,8 +1335,8 @@ export default function OutletInfo() {
                     {uploadingDocType === "fssai" ? "Uploading..." : "Upload"}
                   </button>
                 </div>
-              </div>
-              <div className="sm:col-span-2">
+              </div>)}
+              {!profileLocked && (<div className="sm:col-span-2">
                 <p className="text-xs text-slate-500">PAN document</p>
                 <div className="mt-1 flex items-center gap-3">
                   {panDocUrl ? (
@@ -1355,7 +1371,7 @@ export default function OutletInfo() {
                     {uploadingDocType === "pan" ? "Uploading..." : "Upload"}
                   </button>
                 </div>
-              </div>
+              </div>)}
             </div>
           </div>
 
@@ -1367,14 +1383,14 @@ export default function OutletInfo() {
                   {getApprovalLabel(getSectionStatus("bank"))}
                 </span>
               </div>
-              <button onClick={() => setShowEditBankDialog(true)} className="text-blue-600 text-sm font-medium hover:underline">Edit</button>
+              {profileLocked ? <button onClick={requestChange} className="text-blue-600 text-sm font-medium hover:underline">Request change</button> : <button onClick={() => setShowEditBankDialog(true)} className="text-blue-600 text-sm font-medium hover:underline">Edit</button>}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><p className="text-xs text-slate-500">Account holder</p><p className="text-sm font-medium text-slate-900">{direct(restaurantData?.accountHolderName)}</p></div>
               <div><p className="text-xs text-slate-500">Account number</p><p className="text-sm font-medium text-slate-900">{maskAccountNumber(restaurantData?.accountNumber)}</p></div>
               <div><p className="text-xs text-slate-500">IFSC code</p><p className="text-sm font-medium text-slate-900">{direct(restaurantData?.ifscCode)}</p></div>
               <div><p className="text-xs text-slate-500">UPI ID</p><p className="text-sm font-medium text-slate-900">{direct(restaurantData?.upiId)}</p></div>
-              <div className="sm:col-span-2">
+              {!profileLocked && (<div className="sm:col-span-2">
                 <p className="text-xs text-slate-500">UPI QR image</p>
                 {String(restaurantData?.upiQrImage?.url || restaurantData?.upiQrImage || "").trim() ? (
                   <button
@@ -1387,7 +1403,7 @@ export default function OutletInfo() {
                 ) : (
                   <p className="text-sm font-medium text-slate-900">Not uploaded</p>
                 )}
-              </div>
+              </div>)}
             </div>
           </div>
 

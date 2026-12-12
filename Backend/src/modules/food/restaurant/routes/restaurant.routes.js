@@ -41,6 +41,7 @@ import {
     createRestaurantSupportTicketController,
     listRestaurantSupportTicketsController
 } from '../controllers/supportTicket.controller.js';
+import { requireOutletPhotosEditable } from '../services/restaurantProfileLock.js';
 import {
     createWithdrawalRequestController,
     listMyWithdrawalsController
@@ -197,6 +198,7 @@ router.post(
     '/profile/profile-image',
     authMiddleware,
     requireRestaurant,
+    requireOutletPhotosEditable,
     upload.single('file'),
     async (req, res, next) => {
         await invalidateCache('restaurants:*');
@@ -220,6 +222,7 @@ router.post(
     '/profile/cover-images',
     authMiddleware,
     requireRestaurant,
+    requireOutletPhotosEditable,
     upload.array('files', 20),
     async (req, res, next) => {
         await invalidateCache('restaurant_detail:*');
@@ -231,6 +234,7 @@ router.post(
     '/profile/menu-images',
     authMiddleware,
     requireRestaurant,
+    requireOutletPhotosEditable,
     upload.array('files', 20),
     async (req, res, next) => {
         await invalidateCache('restaurant_menu:*');

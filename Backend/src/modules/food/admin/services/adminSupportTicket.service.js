@@ -95,6 +95,7 @@ const mapRestaurantTicket = (t) => {
         priority: t.priority || 'medium',
         status: toStatusApi(t.status),
         adminResponse: t.adminResponse,
+        attachments: Array.isArray(t.attachments) ? t.attachments : [],
         createdAt: t.createdAt,
         updatedAt: t.updatedAt,
         user: null,

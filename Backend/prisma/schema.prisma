@@ -773,6 +773,8 @@ model FoodRestaurant {
   approvedAt      DateTime?
   rejectedAt      DateTime?
   rejectionReason String?
+  /// Owner-side profile lock survives a trip back to review (restaurantProfileLock.js).
+  adminManagedProfile Boolean @default(false)
 
   onboardingFeePaid             Boolean   @default(false)
   onboardingFeeAmount           Decimal   @default(0) @db.Decimal(14, 2)
@@ -2978,6 +2980,8 @@ model FoodRestaurantSupportTicket {
   subject     String                   @default("")
   description String                   @default("")
   orderRef    String                   @default("")
+  /// Image URLs (screenshots) the restaurant attached.
+  attachments Json                     @default("[]")
 
   priority      TicketPriority @default(medium)
   status        TicketStatus   @default(open)

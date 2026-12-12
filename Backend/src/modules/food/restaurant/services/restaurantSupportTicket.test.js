@@ -59,6 +59,22 @@ test('a ticket needs a known category, a type and a known priority', async () =>
     assert.equal(ticket.status, 'open');
 });
 
+test('screenshots are stored as a list of https image URLs', async () => {
+    const base = { category: 'restaurant', issueType: 'Change bank details' };
+    const url = 'https://res.cloudinary.com/demo/image/upload/a.jpg';
+
+    const t = await createRestaurantSupportTicket(restaurantId, { ...base, attachments: [url, url, ' '] });
+    assert.deepEqual(t.attachments, [url], 'deduplicated, blanks dropped');
+
+    const none = await createRestaurantSupportTicket(restaurantId, base);
+    assert.deepEqual(none.attachments, []);
+
+    await assert.rejects(() => createRestaurantSupportTicket(restaurantId, { ...base, attachments: 'x' }), /list of image URLs/);
+    await assert.rejects(() => createRestaurantSupportTicket(restaurantId, { ...base, attachments: ['javascript:alert(1)'] }), /Invalid image URL/);
+    const six = Array.from({ length: 6 }, (_, i) => `https://x.test/${i}.png`);
+    await assert.rejects(() => createRestaurantSupportTicket(restaurantId, { ...base, attachments: six }), /At most 5/);
+});
+
 test('orderId is accepted as an alias for orderRef', async () => {
     const ticket = await createRestaurantSupportTicket(restaurantId, {
         category: 'orders',

@@ -636,6 +636,28 @@ export default function SupportTickets() {
                       </div>
                     </div>
 
+                    {Array.isArray(selectedTicket.attachments) && selectedTicket.attachments.length > 0 ? (
+                      <div>
+                        <p className="text-xs font-medium text-slate-500 mb-2 uppercase tracking-wide">
+                          Screenshots ({selectedTicket.attachments.length})
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {selectedTicket.attachments.map((url, i) => (
+                            <a
+                              key={url}
+                              href={url}
+                              target="_blank"
+                              rel="noreferrer"
+                              title="Open full size"
+                              className="block h-24 w-24 overflow-hidden rounded-lg border border-slate-200 hover:ring-2 hover:ring-blue-400"
+                            >
+                              <img src={url} alt={`Screenshot ${i + 1}`} className="h-full w-full object-cover" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+
                     {selectedTicket.orderRef ? (
                       <div>
                         <p className="text-xs font-medium text-slate-500 mb-2 uppercase tracking-wide">Order Reference</p>

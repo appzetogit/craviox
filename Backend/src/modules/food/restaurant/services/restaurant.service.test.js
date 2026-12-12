@@ -231,7 +231,7 @@ test('the first location goes live, a later move needs approval', async () => {
     });
     created.zones.push(zone.id);
 
-    const r = await makeRestaurant();
+    const r = await makeRestaurant({ status: 'pending' }); // still onboarding: may set its own location
 
     // Nothing published yet, so it is applied straight away.
     const first = await updateRestaurantProfile(r.id, {
@@ -258,7 +258,7 @@ test('the first location goes live, a later move needs approval', async () => {
 });
 
 test('a pin outside every zone is refused', async () => {
-    const r = await makeRestaurant();
+    const r = await makeRestaurant({ status: 'pending' }); // still onboarding: may set its own location
     await assert.rejects(
         () => updateRestaurantProfile(r.id, { location: { latitude: 1.5, longitude: 1.5 } }),
         /outside the service zone/,
@@ -275,6 +275,51 @@ test('editing a reviewable field clears the previous decision', async () => {
     // Left set, the admin screen shows the restaurant as pending and approved.
     assert.equal(row.approvedAt, null);
     assert.equal(row.rejectionReason, '');
+});
+
+test('an approved owner edits only the name, basic details and timings', async () => {
+    const r = await makeRestaurant();
+
+    for (const body of [
+        { accountNumber: '123456789012' },
+        { panNumber: 'ABCDE1234F' },
+        { fssaiImage: 'https://example.com/f.jpg' },
+        { location: { latitude: 22.7, longitude: 75.8 } },
+        { cuisines: ['Chinese'] },
+        { coverImages: [] },
+        { ownerName: 'Ok', upiId: 'x@upi' }, // one locked key refuses the whole request
+    ]) {
+        await assert.rejects(() => updateRestaurantProfile(r.id, body), (err) => {
+            assert.equal(err.statusCode, 403);
+            assert.equal(err.errorCode, 'ADMIN_ONLY_FIELD');
+            return true;
+        });
+    }
+    const untouched = await prisma.foodRestaurant.findUnique({ where: { id: r.id } });
+    assert.equal(untouched.ownerName, 'Owner');
+    assert.equal(untouched.status, 'approved');
+
+    const timed = await updateRestaurantProfile(r.id, { openingTime: '09:00', closingTime: '23:00' });
+    assert.equal(timed.status, 'approved', 'timings stay live');
+});
+
+test('the lock holds while a renamed restaurant waits for re-approval', async () => {
+    const r = await makeRestaurant();
+    await updateRestaurantProfile(r.id, { restaurantName: `Renamed ${stamp()}` });
+
+    const row = await prisma.foodRestaurant.findUnique({ where: { id: r.id } });
+    assert.equal(row.status, 'pending');
+    assert.equal(row.adminManagedProfile, true);
+    await assert.rejects(() => updateRestaurantProfile(r.id, { ifscCode: 'SBIN0000001' }), /Only Craviox/);
+});
+
+test('a restaurant still onboarding fills in everything itself', async () => {
+    const r = await makeRestaurant({ status: 'pending' });
+    const updated = await updateRestaurantProfile(r.id, { panNumber: 'ABCDE1234F', upiId: 'shop@upi' });
+    assert.equal(updated.status, 'pending');
+    const row = await prisma.foodRestaurant.findUnique({ where: { id: r.id } });
+    assert.equal(row.panNumber, 'ABCDE1234F');
+    assert.equal(row.adminManagedProfile, false);
 });
 
 test('going online clears the manual offline override', async () => {
@@ -328,4 +373,11 @@ test('a restaurant that never traded deletes, taking its dishes with it', async 
     assert.equal(await prisma.foodItem.findUnique({ where: { id: food.id } }), null);
 
     created.restaurants = created.restaurants.filter((id) => id !== r.id);
+});
+
+test('the profile tells the panel whether it is locked', async () => {
+    const approved = await getCurrentRestaurantProfile((await makeRestaurant()).id);
+    assert.equal(approved.profileLockedByAdmin, true);
+    const onboarding = await getCurrentRestaurantProfile((await makeRestaurant({ status: 'pending' })).id);
+    assert.equal(onboarding.profileLockedByAdmin, false);
 });

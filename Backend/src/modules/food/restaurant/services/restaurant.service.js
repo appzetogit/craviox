@@ -4,6 +4,7 @@ import { isId } from '../../../../utils/helpers.js';
 import { uploadImageBuffer } from '../../../../services/cloudinary.service.js';
 import { normalizeMediaUrlForStorage } from '../../../../services/storage.service.js';
 import { ValidationError, NotFoundError } from '../../../../core/auth/errors.js';
+import { assertOwnerMayUpdateProfile, isOwnerProfileLocked } from './restaurantProfileLock.js';
 import { findZoneForPoint } from '../../shared/zone.service.js';
 import {
     restaurantIdsMatchingCuisine,
@@ -379,6 +380,8 @@ const toRestaurantProfile = (doc) => {
         restaurantId: doc.restaurantId || undefined,
         name: doc.restaurantName || '',
         restaurantName: doc.restaurantName || '',
+        // true: only the name, basic details and timings are editable here (restaurantProfileLock.js).
+        profileLockedByAdmin: isOwnerProfileLocked(doc),
         zoneId: doc.zoneId ? String(doc.zoneId) : '',
         cuisines: Array.isArray(doc.cuisines) ? doc.cuisines : [],
         location,
@@ -486,7 +489,7 @@ const PROFILE_SELECT = {
     ownerEmail: true, ownerName: true, ownerPhone: true, panImage: true,
     panNumber: true, pincode: true, primaryContactNumber: true,
     profileImage: true, pureVegRestaurant: true, restaurantName: true,
-    state: true, status: true, subscriptionAmount: true, subscriptionDueAmount: true,
+    state: true, status: true, adminManagedProfile: true, subscriptionAmount: true, subscriptionDueAmount: true,
     subscriptionPaidAmount: true, subscriptionPlan: true, subscriptionStatus: true,
     subscriptionValidTill: true, updatedAt: true, upiId: true, upiQrImage: true,
     zoneId: true,
@@ -1134,7 +1137,7 @@ export const updateRestaurantProfile = async (restaurantId, body = {}) => {
         select: {
             id: true, restaurantName: true, restaurantNameNormalized: true,
             ownerPhone: true, ownerPhoneDigits: true, ownerPhoneLast10: true,
-            primaryContactNumber: true, status: true,
+            primaryContactNumber: true, status: true, adminManagedProfile: true,
             latitude: true, longitude: true,
         },
     });
@@ -1142,6 +1145,8 @@ export const updateRestaurantProfile = async (restaurantId, body = {}) => {
     if (!currentRestaurant) {
         throw new ValidationError('Restaurant not found');
     }
+
+    assertOwnerMayUpdateProfile(currentRestaurant, body);
 
     const update = {};
 
@@ -1476,7 +1481,7 @@ export const updateRestaurantProfile = async (restaurantId, body = {}) => {
             // A review-triggering edit clears the previous decision in the same
             // statement, so the restaurant can never sit in `pending` still
             // carrying the approvedAt from its last approval.
-            data: requiresReview ? { ...update, ...BACK_TO_REVIEW } : update,
+            data: requiresReview ? { ...update, ...BACK_TO_REVIEW, ...(isOwnerProfileLocked(currentRestaurant) ? { adminManagedProfile: true } : {}) } : update,
             select: PROFILE_SELECT,
         });
 
