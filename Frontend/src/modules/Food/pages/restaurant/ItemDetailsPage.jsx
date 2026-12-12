@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useMemo } from "react"
 import { useNavigate, useParams, useLocation } from "react-router-dom"
 import useRestaurantBackNavigation from "@food/hooks/useRestaurantBackNavigation"
 import { motion, AnimatePresence } from "framer-motion"
@@ -14,7 +14,8 @@ import {
   ThumbsUp,
   ChevronLeft,
   ChevronRight,
-  Loader2
+  Loader2,
+  Search
 } from "lucide-react"
 import { Switch } from "@food/components/ui/switch"
 // Removed getAllFoods and saveFood - now using menu API
@@ -102,6 +103,47 @@ export default function ItemDetailsPage() {
   const [isTagsPopupOpen, setIsTagsPopupOpen] = useState(false)
   const [categories, setCategories] = useState([])
   const [loadingCategories, setLoadingCategories] = useState(true)
+  const [categorySearch, setCategorySearch] = useState("")
+  // Fresh search each time the picker opens.
+  useEffect(() => {
+    if (isCategoryPopupOpen) setCategorySearch("")
+  }, [isCategoryPopupOpen])
+  const filteredCategories = useMemo(() => {
+    const q = categorySearch.trim().toLowerCase()
+    if (!q) return categories
+    return categories.filter((cat) => String(cat?.name || "").toLowerCase().includes(q))
+  }, [categories, categorySearch])
+  // Shown in both the mobile sheet and the desktop dialog. Desktop focuses it
+  // straight away; mobile does not, so the keyboard doesn't cover the list.
+  const renderCategorySearch = (autoFocus) =>
+    !loadingCategories && categories.length > 0 ? (
+      <div className="px-3 pt-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input
+            type="search"
+            value={categorySearch}
+            onChange={(e) => setCategorySearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && filteredCategories.length === 1) {
+                e.preventDefault()
+                handleCategorySelect(filteredCategories[0].id, filteredCategories[0].name)
+              }
+            }}
+            autoFocus={autoFocus}
+            placeholder="Search categories"
+            aria-label="Search categories"
+            className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:bg-white focus:outline-none"
+          />
+        </div>
+      </div>
+    ) : null
+  const renderNoCategoryMatch = () =>
+    filteredCategories.length === 0 ? (
+      <p className="py-8 text-center text-sm text-gray-500">
+        No category matches "{categorySearch.trim()}"
+      </p>
+    ) : null
   const [loadingItem, setLoadingItem] = useState(false)
   const [keyboardInset, setKeyboardInset] = useState(0)
   const [isPureVegRestaurant, setIsPureVegRestaurant] = useState(false)
@@ -1348,6 +1390,7 @@ export default function ItemDetailsPage() {
                   </button>
                 </div>
               </div>
+              {renderCategorySearch(false)}
               <div className="flex-1 overflow-y-auto p-2">
                 {loadingCategories ? (
                   <div className="flex items-center justify-center py-12">
@@ -1369,7 +1412,8 @@ export default function ItemDetailsPage() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {categories.map((cat) => (
+                    {renderNoCategoryMatch()}
+                    {filteredCategories.map((cat) => (
                       <button
                         key={cat.id}
                         onClick={() => handleCategorySelect(cat.id, cat.name)}
@@ -1431,6 +1475,7 @@ export default function ItemDetailsPage() {
                     </button>
                   </div>
                 </div>
+                {renderCategorySearch(true)}
                 <div className="flex-1 overflow-y-auto p-3">
                   {loadingCategories ? (
                     <div className="flex items-center justify-center py-12">
@@ -1452,7 +1497,8 @@ export default function ItemDetailsPage() {
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {categories.map((cat) => (
+                      {renderNoCategoryMatch()}
+                      {filteredCategories.map((cat) => (
                         <button
                           key={`desktop-${cat.id}`}
                           onClick={() => handleCategorySelect(cat.id, cat.name)}
