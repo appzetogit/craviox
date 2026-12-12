@@ -37,6 +37,8 @@ const RedirectToFood = () => {
 
 const AdminRouter = lazy(() => import('../modules/Food/components/admin/AdminRouter'))
 const PublicCMSPage = lazy(() => import('./PublicCMSPage'))
+// craviox.com home: the Craviox story and app links. Ordering is app-only.
+const LandingPage = lazy(() => import('./LandingPage'))
 const CareersPage = lazy(() => import('./careers/CareersPages').then((m) => ({ default: m.CareersPage })))
 const CareerJobPage = lazy(() => import('./careers/CareersPages').then((m) => ({ default: m.CareerJobPage })))
 
@@ -72,8 +74,9 @@ const AppRoutes = () => {
   return (
     <Routes>
       {/* The customer app's Home lives at /home (see Food/routes.jsx). */}
-      <Route path="/" element={<Navigate to="/home" replace />} />
-      <Route path="/home/*" element={<FoodAppWrapper />} />
+      <Route path="/" element={<Suspense fallback={<PageLoader />}><LandingPage /></Suspense>} />
+      {/* Food ordering is app-only; the old web home goes to the landing page. */}
+      <Route path="/home/*" element={<Navigate to="/" replace />} />
 
       {/* Public support + legal pages: no login, content managed in admin */}
       <Route path="/support" element={publicPage('support')} />
@@ -116,7 +119,7 @@ const AppRoutes = () => {
       <Route path="/delivery/*" element={<RedirectToFood />} />
       <Route path="/usermain/*" element={<RedirectToFood />} />
       <Route path="/profile/*" element={<RedirectToFood />} />
-      <Route path="/cart/*" element={<Navigate to="/food/user/cart" replace />} />
+      <Route path="/cart/*" element={<Navigate to="/" replace />} />
       <Route path="/orders/*" element={<RedirectToFood />} />
 
       {/* Fallback 404 */}
