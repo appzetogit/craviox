@@ -26,6 +26,15 @@ const AdminForgotPassword = lazy(() => import("@food/pages/admin/auth/AdminForgo
 // Delivery Module
 const DeliveryRouter = lazy(() => import("../DeliveryV2"))
 
+// Customers order only in the Craviox app. On the website the customer module
+// keeps just its public policy pages (linked from the app stores and payment
+// provider); everything else goes to the landing page.
+const PUBLIC_USER_PAGES = /^\/food\/user\/profile\/(terms|privacy|refund|help-content)\/?$/
+const UserWebGate = () => {
+  const { pathname } = useLocation()
+  return PUBLIC_USER_PAGES.test(pathname) ? <UserRouter /> : <Navigate to="/" replace />
+}
+
 function UserPathRedirect() {
   const location = useLocation()
   // Correctly handle the /food/user -> /food redirect regardless of where it starts
@@ -105,13 +114,13 @@ export default function App() {
       <PushSoundEnableButton />
       <Suspense fallback={<Loader />}>
         {location.pathname.startsWith("/home") ? (
-          // /home is the customer Home: the user router at its index. Nothing
-          // lives below it, so anything deeper goes back to /home.
+          // /home was the customer web home; ordering is app-only now, so it
+          // (and anything below it) goes to the landing page.
           <Routes>
             <Route
               path="*"
               element={
-                location.pathname.replace(/\/+$/, "") === "/home" ? <UserRouter /> : <Navigate to="/home" replace />
+                <Navigate to="/" replace />
               }
             />
           </Routes>
@@ -120,7 +129,7 @@ export default function App() {
           {/* User Module - Explicitly mapped to /user */}
           <Route
             path="user/*"
-            element={<UserRouter />}
+            element={<UserWebGate />}
           />
 
           {/* Restaurant Module - Already mapped to /restaurant */}
@@ -138,8 +147,8 @@ export default function App() {
           />
 
           {/* Legacy Redirects & Fallbacks - use absolute path to avoid /user appended in a loop */}
-          <Route path="/" element={<Navigate to="/home" replace />} />
-          <Route path="*" element={<Navigate to="/home" replace />} />
+          <Route path="/" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         )}
       </Suspense>
