@@ -742,6 +742,13 @@ export const adminAPI = {
   /** Get single restaurant by id (full details for View Details modal). */
   getRestaurantById: (id) =>
     apiClient.get(`/food/admin/restaurants/${id}`, { contextModule: "admin" }),
+  /** Set a restaurant's email/mobile + password login. Signs it out everywhere. */
+  setRestaurantLoginPassword: (id, newPassword) =>
+    apiClient.put(
+      `/food/admin/restaurants/${String(id)}/login-password`,
+      { newPassword },
+      { contextModule: "admin" },
+    ),
   /** Get restaurant analytics for POS. */
   getRestaurantAnalytics: (id) =>
     apiClient.get(`/food/admin/restaurants/${id}/analytics`, {

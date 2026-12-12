@@ -1,6 +1,8 @@
 import { prisma } from '../../../../config/prisma.js';
 import { isId } from '../../../../utils/helpers.js';
 import * as adminService from '../services/admin.service.js';
+import { adminSetPartnerPassword } from '../../../../core/auth/partnerPassword.service.js';
+import { validateAdminSetPartnerPasswordDto } from '../../../../dtos/auth/partnerPassword.dto.js';
 import * as featureSettingsService from '../services/featureSettings.service.js';
 import { validateCategoryListQuery, validateCategoryRejectDto, validateCategoryUpsertDto } from '../validators/category.validator.js';
 import { validateCreateOfferDto, validateUpdateOfferCartVisibilityDto } from '../validators/offer.validator.js';
@@ -1500,6 +1502,16 @@ export async function setRestaurantBillingMode(req, res, next) {
     try {
         const data = await adminService.setRestaurantBillingMode(req.params.id, req.body?.billingMode);
         res.status(200).json({ success: true, message: 'Billing mode updated', data });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function setRestaurantLoginPassword(req, res, next) {
+    try {
+        const { newPassword } = validateAdminSetPartnerPasswordDto(req.body);
+        const data = await adminSetPartnerPassword('restaurant', req.params.id, newPassword, req.user?.userId);
+        res.status(200).json({ success: true, message: 'Login password set. The restaurant has been signed out on all devices.', data });
     } catch (error) {
         next(error);
     }

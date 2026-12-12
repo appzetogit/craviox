@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import app from '../../app.js';
 import { prisma } from '../../config/prisma.js';
 import { uniquePhone } from '../../utils/testIds.js';
+import { adminSetPartnerPassword } from './partnerPassword.service.js';
+import { validateAdminSetPartnerPasswordDto } from '../../dtos/auth/partnerPassword.dto.js';
 
 /** Restaurant / delivery password login and set-password, over HTTP. USE_DEFAULT_OTP: code is 1234. */
 
@@ -104,6 +106,28 @@ test('restaurant: existing account sets a password, logs in by mobile, email and
     const rejected = await call('/restaurant/login', { identifier: p, password: 'secret-pass-2' });
     assert.equal(rejected.status, 401);
     assert.match(rejected.message, /rejected/);
+});
+
+test('restaurant: admin sets the login password directly', async () => {
+    const p = phone();
+    const email = `admin_set${p}@example.com`;
+    const r = await prisma.foodRestaurant.create({
+        data: { restaurantName: `AdminPwd ${p}`, ownerName: 'Owner', ownerPhone: p, ownerEmail: email, status: 'approved' },
+    });
+    await call('/restaurant/request-otp', { phone: p });
+    const otpSession = (await call('/restaurant/verify-otp', { phone: p, otp: '1234' })).data;
+    assert.equal((await call('/me', null, otpSession.accessToken)).status, 200);
+
+    const out = await adminSetPartnerPassword('restaurant', r.id, 'admin-set-pass-1', 'test-admin');
+    assert.deepEqual(out, { id: r.id, email, phone: p });
+
+    assert.equal((await call('/restaurant/login', { identifier: email, password: 'admin-set-pass-1' })).status, 200);
+    assert.equal((await call('/restaurant/login', { identifier: p, password: 'admin-set-pass-1' })).status, 200);
+    // Existing sessions end, as with a self-service reset.
+    assert.equal((await call('/me', null, otpSession.accessToken)).status, 401);
+
+    await assert.rejects(adminSetPartnerPassword('restaurant', '0'.repeat(24), 'admin-set-pass-1'), /not found/i);
+    assert.throws(() => validateAdminSetPartnerPasswordDto({ newPassword: 'short' }), /at least 8/);
 });
 
 test('delivery: pending partner gets the same answer as OTP login', async () => {

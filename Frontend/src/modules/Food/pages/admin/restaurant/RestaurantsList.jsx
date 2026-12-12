@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
-import { Search, Download, ChevronDown, ChevronLeft, ChevronRight, Eye, Settings, ArrowUpDown, Loader2, X, MapPin, Phone, Mail, Clock, Star, Building2, User, FileText, FileSpreadsheet, CreditCard, Calendar, Image as ImageIcon, ExternalLink, ShieldX, AlertTriangle, Trash2, Plus } from "lucide-react"
+import { Search, Download, ChevronDown, ChevronLeft, ChevronRight, Eye, Settings, ArrowUpDown, Loader2, X, MapPin, Phone, Mail, Clock, Star, Building2, User, FileText, FileSpreadsheet, CreditCard, Calendar, Image as ImageIcon, ExternalLink, ShieldX, AlertTriangle, Trash2, Plus, KeyRound } from "lucide-react"
+import SetLoginPasswordDialog from "./SetLoginPasswordDialog"
 import { adminAPI, restaurantAPI, uploadAPI } from "@food/api"
 import { clearModuleAuth } from "@food/utils/auth"
 import { resolveMediaUrl } from "../../../../../shared/utils/mediaUrl.js"
@@ -178,6 +179,7 @@ export default function RestaurantsList() {
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [banConfirmDialog, setBanConfirmDialog] = useState(null) // { restaurant, action: 'ban' | 'unban' }
   const [banning, setBanning] = useState(false)
+  const [passwordDialogRestaurant, setPasswordDialogRestaurant] = useState(null)
   const [deleteConfirmDialog, setDeleteConfirmDialog] = useState(null) // { restaurant }
   const [deleting, setDeleting] = useState(false)
   const [sortConfig, setSortConfig] = useState({ key: null, direction: "asc" })
@@ -1514,6 +1516,14 @@ export default function RestaurantsList() {
                               <ShieldX className="w-4 h-4" />
                             </button>
                             <button
+                              onClick={() => setPasswordDialogRestaurant(restaurant)}
+                              className="p-1.5 rounded text-teal-700 hover:bg-teal-50 transition-colors"
+                              title="Set login password"
+                              aria-label="Set login password"
+                            >
+                              <KeyRound className="w-4 h-4" />
+                            </button>
+                            <button
                               onClick={() => handleDeleteRestaurant(restaurant)}
                               className="p-1.5 rounded text-red-600 hover:bg-red-50 transition-colors"
                               title="Delete Restaurant"
@@ -2686,6 +2696,13 @@ export default function RestaurantsList() {
             </div>
           </div>
         </div>
+      )}
+
+      {passwordDialogRestaurant && (
+        <SetLoginPasswordDialog
+          restaurant={passwordDialogRestaurant}
+          onClose={() => setPasswordDialogRestaurant(null)}
+        />
       )}
 
       {/* Ban/Unban Confirmation Dialog */}

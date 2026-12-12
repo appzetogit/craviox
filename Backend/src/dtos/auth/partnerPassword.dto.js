@@ -26,12 +26,17 @@ export const validatePartnerLoginDto = parse(z.object({
 
 export const validatePartnerForgotPasswordDto = parse(z.object({ identifier }));
 
+const newPassword = z
+    .string({ required_error: 'Password is required' })
+    .min(8, 'Password must be at least 8 characters')
+    // bcrypt silently ignores everything past 72 bytes.
+    .refine((v) => Buffer.byteLength(v) <= 72, 'Password is too long');
+
 export const validatePartnerResetPasswordDto = parse(z.object({
     identifier,
     otp: z.string({ required_error: 'OTP is required' }).trim().min(4, 'OTP must be 4-6 digits').max(6, 'OTP must be 4-6 digits'),
-    newPassword: z
-        .string({ required_error: 'Password is required' })
-        .min(8, 'Password must be at least 8 characters')
-        // bcrypt silently ignores everything past 72 bytes.
-        .refine((v) => Buffer.byteLength(v) <= 72, 'Password is too long'),
+    newPassword,
 }));
+
+/** Admin panel: set a partner's password directly. */
+export const validateAdminSetPartnerPasswordDto = parse(z.object({ newPassword }));

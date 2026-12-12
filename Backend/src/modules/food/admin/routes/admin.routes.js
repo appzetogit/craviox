@@ -294,6 +294,9 @@ router.get('/withdrawals/balance-sheet/history', adminController.getBalanceSheet
 router.post('/withdrawals/balance-sheet/payout/:entityType/:entityId', adminController.payoutBalance);
 
 router.patch('/restaurants/:id/billing-mode', adminController.setRestaurantBillingMode);
+// Restaurant login password (email/mobile + password sign-in). Same
+// restaurant_management guard as the other /restaurants writes.
+router.put('/restaurants/:id/login-password', adminController.setRestaurantLoginPassword);
 router.put('/restaurants/:id/commission', adminController.setRestaurantOverallCommission);
 router.get('/restaurants/:id/item-commissions', adminController.getItemCommissions);
 router.patch('/restaurants/:id/item-commissions/:itemId', adminController.upsertItemCommission);

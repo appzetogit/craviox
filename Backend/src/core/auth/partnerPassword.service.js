@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import { logger } from '../../utils/logger.js';
 import { createOrUpdateOtp, verifyOtp } from '../otp/otp.service.js';
-import { AuthError, ForbiddenError } from './errors.js';
+import { AuthError, ForbiddenError, NotFoundError } from './errors.js';
 // The helpers are plain bcrypt; the "Admin" in their names is history.
 import { hashAdminPassword as hashPassword, compareAdminPassword as comparePassword } from './adminPassword.util.js';
 import { startRestaurantSession, startDeliverySession, startUserSession } from './auth.service.js';
@@ -112,6 +112,36 @@ export const partnerForgotPassword = async (type, identifier) => {
             logger.warn(`Password reset OTP not issued: ${err.message}`),
         );
     }
+};
+
+/**
+ * Admin sets a partner's login password directly (no OTP). Signs the partner
+ * out everywhere, like a self-service reset. Returns where they can sign in.
+ */
+export const adminSetPartnerPassword = async (type, id, newPassword, adminId = null) => {
+    const kind = KINDS[type];
+    const account = await kind.delegate().findFirst({
+        where: { ...kind.where, id: String(id || '') },
+        select: { id: true, [kind.emailField]: true, ...Object.fromEntries(kind.phoneFields.map((f) => [f, true])) },
+    });
+    if (!account) throw new NotFoundError(`${type === 'restaurant' ? 'Restaurant' : 'Account'} not found`);
+
+    const passwordHash = await hashPassword(newPassword);
+    await prisma.$transaction([
+        kind.delegate().update({
+            where: { id: account.id },
+            data: { passwordHash, passwordUpdatedAt: new Date(), tokenVersion: { increment: 1 } },
+            select: { id: true },
+        }),
+        prisma.foodRefreshToken.deleteMany({ where: { userId: account.id } }),
+    ]);
+    logger.info(`Admin ${adminId || 'unknown'} set the login password of ${type} ${account.id}`);
+
+    return {
+        id: account.id,
+        email: account[kind.emailField] || null,
+        phone: kind.phoneFields.map((f) => account[f]).find(Boolean) || null,
+    };
 };
 
 export const partnerResetPassword = async (type, { identifier, otp, newPassword }) => {

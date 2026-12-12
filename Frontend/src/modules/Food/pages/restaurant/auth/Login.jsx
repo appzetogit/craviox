@@ -90,7 +90,7 @@ export default function RestaurantLogin() {
     } catch (err) {
       const body = err?.response?.data || {}
       const message = body.message || body.error || err?.message || "Login failed"
-      if (body.errorCode === "PASSWORD_NOT_SET" || /set your password/i.test(message)) {
+      if (body.code === "PASSWORD_NOT_SET" || body.errorCode === "PASSWORD_NOT_SET" || /set your password/i.test(message)) {
         setPasswordNotSet(true)
         setError("No password is set for this account yet. Set one with a code sent to your registered mobile.")
         return
