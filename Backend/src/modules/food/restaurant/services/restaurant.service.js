@@ -272,7 +272,7 @@ const attachPublicOffersToRestaurants = async (restaurants = []) => {
             ],
         },
         select: {
-            id: true, couponCode: true, discountType: true, discountValue: true,
+            id: true, couponCode: true, name: true, discountType: true, discountValue: true,
             minOrderValue: true, maxDiscount: true,
             restaurantScope: true, restaurantId: true, restaurantIds: true,
         },
@@ -289,6 +289,7 @@ const attachPublicOffersToRestaurants = async (restaurants = []) => {
         const payload = {
             id: offer.id,
             couponCode: offer.couponCode || '',
+            name: offer.name || '',
             summary,
             discountType: offer.discountType,
             // Decimal columns, so each is converted rather than handed to the
@@ -2093,6 +2094,7 @@ export async function createRestaurantOffer(restaurantId, body) {
         return await prisma.foodOffer.create({
             data: {
                 couponCode: body.couponCode,
+                name: body.name ?? null,
                 discountType: body.discountType,
                 discountValue: body.discountValue,
                 customerScope: body.customerScope || 'all',

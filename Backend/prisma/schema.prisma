@@ -1951,6 +1951,8 @@ model FoodOffer {
   id String @id @default(dbgenerated("encode(gen_random_bytes(12), 'hex')")) @db.VarChar(24)
 
   couponCode    String       @unique @db.VarChar(64)
+  /// Optional display name the restaurant gives the offer.
+  name          String?      @db.VarChar(80)
   discountType  DiscountType @default(percentage)
   discountValue Decimal      @db.Decimal(14, 2)
 
