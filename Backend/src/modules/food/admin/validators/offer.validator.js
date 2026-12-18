@@ -4,6 +4,7 @@ import { ValidationError } from '../../../../core/auth/errors.js';
 
 const createOfferSchema = z.object({
     couponCode: z.string().min(1, 'Coupon code is required'),
+    name: z.string().trim().max(80, 'Offer name is too long').optional(),
     discountType: z.enum(['percentage', 'flat-price']).default('percentage'),
     discountValue: z.number().positive('Discount value must be greater than 0'),
     customerScope: z.enum(['all', 'first-time', 'specific']).default('all'),
@@ -109,6 +110,7 @@ export const validateCreateOfferDto = (body) => {
 
     return {
         couponCode: result.data.couponCode.trim().toUpperCase(),
+        name: result.data.name || null,
         // Only kept for the scope that reads it, so switching a coupon back
         // to everyone does not leave a stale allow-list behind it.
         customerIds: result.data.customerScope === 'specific' ? customerIds : [],
