@@ -507,6 +507,19 @@ const findMatchedZoneForCoordinates = async (lat, lng) => {
     return zone ? { ...zone, _id: zone.id } : null;
 };
 
+/**
+ * The zone a new restaurant belongs to: the one the caller named, otherwise the
+ * zone containing its pin. The restaurant app never sends a zone, so without
+ * this every self-registered restaurant had none and was invisible to customers
+ * in a zoned area. Null when the pin is outside every zone.
+ */
+const resolveRestaurantZoneId = async (zoneId, lat, lng) => {
+    const given = String(zoneId || '').trim();
+    if (isId(given)) return given;
+    const zone = await findMatchedZoneForCoordinates(toFiniteNumber(lat), toFiniteNumber(lng));
+    return zone?.id ?? null;
+};
+
 const hasPublishedRestaurantLocation = (restaurant = {}) => {
     // Reads the flat columns, falling back to a nested `location` for callers
     // that hand over an already-mapped restaurant.
@@ -931,7 +944,7 @@ export const registerRestaurant = async (payload, files) => {
                     ownerPhoneLast10,
                     primaryContactNumber,
                     pureVegRestaurant: pureVegRestaurant === true,
-                    zoneId: isId(String(zoneId || '').trim()) ? String(zoneId).trim() : null,
+                    zoneId: await resolveRestaurantZoneId(zoneId, latitude, longitude),
                     // The nested location subdocument is flat columns now, and
                     // the PostGIS point beside them is derived by a trigger, so
                     // the mapper is the one place that knows the translation.
