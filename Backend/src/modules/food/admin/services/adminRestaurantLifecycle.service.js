@@ -3,6 +3,7 @@ import { isId } from '../../../../utils/helpers.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
 import { fromRestaurantLocation, toRestaurant } from '../../restaurant/restaurant.mapper.js';
 import { logger } from '../../../../utils/logger.js';
+import { findZoneForPoint } from '../../shared/zone.service.js';
 
 /**
  * Restaurant approval and lifecycle, extracted from admin.service.js.
@@ -195,6 +196,17 @@ export async function approveRestaurant(id) {
         data.pendingZoneId = null;
         data.locationUpdateRequestedAt = null;
         data.locationRejectionReason = '';
+    }
+
+    // Still no zone once approved (registered before zones were assigned from
+    // the pin): place it by its location, so customers in that zone can see it.
+    if (!existing.zoneId && !data.zoneId) {
+        const lat = data.latitude ?? existing.latitude;
+        const lng = data.longitude ?? existing.longitude;
+        if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
+            const zone = await findZoneForPoint(Number(lat), Number(lng));
+            if (zone) data.zoneId = zone.id;
+        }
     }
 
     const updated = await prisma.foodRestaurant.update({ where: { id: existing.id }, data });
