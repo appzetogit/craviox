@@ -1773,7 +1773,18 @@ export const listApprovedRestaurants = async (query = {}) => {
     }
 
     // A zone filter is strict: only restaurants mapped to that zone.
-    const zoneIdRaw = String(query.zoneId || '').trim();
+    let zoneIdRaw = String(query.zoneId || '').trim();
+    // No zone named but the customer's point is known: the point decides it. The
+    // app sometimes asks before its own zone lookup has finished, and without
+    // this a customer in one city was handed every other city's restaurants.
+    if (!isId(zoneIdRaw)) {
+        const pointLat = toFiniteNumber(query.lat);
+        const pointLng = toFiniteNumber(query.lng);
+        if (pointLat !== null && pointLng !== null) {
+            const zone = await findZoneForPoint(pointLat, pointLng);
+            if (zone) zoneIdRaw = String(zone.id);
+        }
+    }
     if (isId(zoneIdRaw)) AND.push({ zoneId: zoneIdRaw });
 
     const where = { status: 'approved', ...(AND.length ? { AND } : {}) };
