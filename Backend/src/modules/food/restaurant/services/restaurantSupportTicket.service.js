@@ -16,14 +16,16 @@ const STATUS_BY_WIRE = { open: 'open', 'in-progress': 'in_progress', resolved: '
 
 const MAX_ATTACHMENTS = 5;
 
-/** Image URLs from our own uploads only: https, at most 5, deduplicated. */
+/** Image URLs: our own /uploads/ paths or https, at most 5, deduplicated. */
 export const toAttachments = (value) => {
     if (value === undefined || value === null) return [];
     if (!Array.isArray(value)) throw new ValidationError('attachments must be a list of image URLs');
     const urls = [...new Set(value.map((v) => String(v || '').trim()).filter(Boolean))];
     if (urls.length > MAX_ATTACHMENTS) throw new ValidationError(`At most ${MAX_ATTACHMENTS} images per ticket`);
     for (const url of urls) {
-        if (!/^https:\/\/[^\s]+$/i.test(url) || url.length > 1000) throw new ValidationError('Invalid image URL');
+        // Our own uploads come back as '/uploads/...'; anything external must be https.
+        const ok = /^https:\/\/[^\s]+$/i.test(url) || /^\/uploads\/[\w\-./]+$/.test(url);
+        if (!ok || url.includes('..') || url.length > 1000) throw new ValidationError('Invalid image URL');
     }
     return urls;
 };
