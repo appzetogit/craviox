@@ -381,3 +381,35 @@ test('the profile tells the panel whether it is locked', async () => {
     const onboarding = await getCurrentRestaurantProfile((await makeRestaurant({ status: 'pending' })).id);
     assert.equal(onboarding.profileLockedByAdmin, false);
 });
+
+test('a point with no zone named is scoped to the zone that contains it', async () => {
+    const zone = await prisma.foodZone.create({
+        // Tighter than the patch's other zones, so it is the one that wins the lookup.
+        data: {
+            name: `Scope Zone ${stamp()}`,
+            coordinates: [
+                { latitude: HERE.lat - 0.05, longitude: HERE.lng - 0.05 },
+                { latitude: HERE.lat - 0.05, longitude: HERE.lng + 0.05 },
+                { latitude: HERE.lat + 0.05, longitude: HERE.lng + 0.05 },
+                { latitude: HERE.lat + 0.05, longitude: HERE.lng - 0.05 },
+            ],
+        },
+    });
+    created.zones.push(zone.id);
+    const inZone = await makeRestaurant({ zoneId: zone.id, restaurantName: `ScopeIn ${stamp()}` });
+    const elsewhere = await makeRestaurant({ restaurantName: `ScopeOut ${stamp()}` });
+    const at = { lat: String(HERE.lat), lng: String(HERE.lng) };
+
+    const inside = await listApprovedRestaurants({ ...at, search: 'Scope' });
+    const ids = inside.restaurants.map((r) => r.id);
+    assert.ok(ids.includes(inZone.id));
+    assert.ok(!ids.includes(elsewhere.id));
+
+    // Outside every zone nothing is scoped, as before.
+    const far = await listApprovedRestaurants({
+        lat: String(FAR.lat),
+        lng: String(FAR.lng),
+        search: elsewhere.restaurantName,
+    });
+    assert.ok(far.restaurants.map((r) => r.id).includes(elsewhere.id));
+});
