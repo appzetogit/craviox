@@ -282,6 +282,7 @@ export async function createRestaurantFood(restaurantId, body = {}) {
             foodType: toFoodTypeColumn(foodType),
             isAvailable: body.isAvailable !== false,
             isRecommended: body.isRecommended === true,
+            isSpicy: body.isSpicy === true,
             preparationTime: toStr(body.preparationTime),
             approvalStatus: 'pending',
             requestedAt: new Date(),
@@ -333,6 +334,7 @@ export async function updateRestaurantFood(restaurantId, foodId, body = {}) {
     Object.assign(update, buildAvailabilityUpdate(body));
     if (body.preparationTime !== undefined) update.preparationTime = toStr(body.preparationTime);
     if (body.isRecommended !== undefined) update.isRecommended = body.isRecommended === true;
+    if (body.isSpicy !== undefined) update.isSpicy = body.isSpicy === true;
 
     const targetFoodType =
         body.foodType !== undefined

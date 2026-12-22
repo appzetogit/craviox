@@ -1653,6 +1653,8 @@ model FoodItem {
   stockOffMode  StockOffMode?
 
   isRecommended   Boolean @default(false)
+  /// Restaurant-set "Spicy" tag, shown and filterable on the customer menu.
+  isSpicy         Boolean @default(false)
   preparationTime String  @default("")
 
   approvalStatus  ApprovalStatus @default(approved)
