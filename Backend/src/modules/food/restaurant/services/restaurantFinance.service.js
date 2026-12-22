@@ -305,6 +305,7 @@ export async function getRestaurantFinance(restaurantId, query = {}) {
             select: {
                 id: true, restaurantName: true, addressLine1: true, addressLine2: true,
                 area: true, city: true, state: true, pincode: true, formattedAddress: true,
+                billingMode: true,
             },
         }),
         prisma.foodOffer.findMany({
@@ -376,6 +377,8 @@ export async function getRestaurantFinance(restaurantId, query = {}) {
             // Kept for backwards compatibility with existing clients: due = locked amount.
             subscriptionDueAmount: summary.lockedAmount,
             subscriptionStatus: summary.lockedAmount > 0 ? 'due' : 'paid',
+            // The restaurant app shows plan UI only for 'subscription'.
+            billingMode: restaurant?.billingMode || 'commission_overall',
         },
         subscription: {
             lockedAmount: summary.lockedAmount,
