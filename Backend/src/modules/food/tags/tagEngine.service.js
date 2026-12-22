@@ -471,7 +471,9 @@ export async function refreshEffectiveTags(entityType, ids = null, now = new Dat
     const where = {
         entityType,
         ...(ids ? { entityId: { in: ids } } : {}),
-        OR: [{ source: 'auto', active: true }, { source: 'manual' }],
+        // A restaurant's own Bestseller pick counts like an automatic tag, so an
+        // admin override still beats it.
+        OR: [{ source: 'auto', active: true }, { source: 'partner', active: true }, { source: 'manual' }],
     };
     const rows = await prisma.foodTagAssignment.findMany({
         where, select: { entityId: true, tag: true, source: true, active: true, expiresAt: true },
@@ -774,16 +776,17 @@ async function rangeSales(entityType, ids, from, to) {
 const attachAssignments = (rows, assignments) => {
     const byEntity = new Map();
     for (const a of assignments) {
-        if (!byEntity.has(a.entityId)) byEntity.set(a.entityId, { auto: {}, overrides: {} });
+        if (!byEntity.has(a.entityId)) byEntity.set(a.entityId, { auto: {}, overrides: {}, partner: {} });
         const slot = byEntity.get(a.entityId);
         const view = {
             active: a.active, score: a.score, rank: a.rank, stats: a.stats, reason: a.reason,
             expiresAt: a.expiresAt, updatedAt: a.updatedAt,
         };
         if (a.source === 'auto') slot.auto[a.tag] = view;
+        else if (a.source === 'partner') slot.partner[a.tag] = view;
         else slot.overrides[a.tag] = view;
     }
-    return rows.map((r) => ({ ...r, ...(byEntity.get(r.id) || { auto: {}, overrides: {} }) }));
+    return rows.map((r) => ({ ...r, ...(byEntity.get(r.id) || { auto: {}, overrides: {}, partner: {} }) }));
 };
 
 /** Admin list of restaurants with scores, statuses and overrides. */
@@ -934,7 +937,11 @@ export async function getRestaurantTagInsights(restaurantId) {
             rating: Number(d.rating || 0), totalRatings: d.totalRatings || 0,
         })),
         assignments,
-    ).map(({ overrides, ...r }) => ({ ...r, adminOverride: Object.keys(overrides).length > 0 }));
+    ).map(({ overrides, partner, ...r }) => ({
+        ...r,
+        isBestsellerPick: Boolean(partner.bestseller),
+        adminOverride: Object.keys(overrides).length > 0,
+    }));
     // Best sellers first, then by sales.
     rows.sort((a, b) =>
         Number(b.tags.includes(TAGS.BESTSELLER)) - Number(a.tags.includes(TAGS.BESTSELLER))
@@ -973,4 +980,38 @@ export async function setDishRecommended(restaurantId, foodId, value) {
         await clearTagCaches();
     }
     return { id: foodId, isRecommended: next };
+}
+
+/**
+ * The restaurant marks one of its own dishes Bestseller by hand. Stored as a
+ * 'partner' row next to the automatic one, so turning it off falls back to
+ * the order-based result, and an admin override still wins over it.
+ */
+export async function setDishBestseller(restaurantId, foodId, value) {
+    if (!isId(foodId)) throw new ValidationError('Invalid dish');
+    const dish = await prisma.foodItem.findFirst({
+        where: { id: foodId, restaurantId },
+        select: { id: true, restaurant: { select: { zoneId: true } } },
+    });
+    if (!dish) throw new ValidationError('Dish not found');
+    const next = value === true || value === 'true';
+    const key = { entityType: 'dish', entityId: foodId, tag: TAGS.BESTSELLER, source: 'partner' };
+    const existing = await prisma.foodTagAssignment.findUnique({ where: { entityType_entityId_tag_source: key } });
+    if (Boolean(existing) !== next) {
+        await prisma.$transaction([
+            next
+                ? prisma.foodTagAssignment.create({
+                    data: { ...key, restaurantId, zoneId: dish.restaurant?.zoneId || null, active: true, reason: 'Set by the restaurant' },
+                })
+                : prisma.foodTagAssignment.delete({ where: { id: existing.id } }),
+            prisma.foodTagHistory.create({
+                data: {
+                    entityType: 'dish', entityId: foodId, restaurantId, tag: TAGS.BESTSELLER,
+                    source: 'partner', action: next ? 'granted' : 'revoked', reason: 'Set by the restaurant',
+                },
+            }),
+        ]);
+        await refreshEffectiveTags('dish', [foodId]);
+    }
+    return { id: foodId, isBestsellerPick: next };
 }
