@@ -612,6 +612,12 @@ const normalizePublicRestaurantGeo = (doc, userLat = null, userLng = null) => {
         }
     }
 
+    // Delivery time for this customer's distance, same formula as Near & Fast
+    // (restaurant prep + ride + pickup). Near & Fast's own rider-aware value wins.
+    if (next.etaMinutes == null && Number.isFinite(next.distanceInKm)) {
+        next.etaMinutes = etaMinutes(next, next.distanceInKm, true);
+    }
+
     return next;
 };
 
