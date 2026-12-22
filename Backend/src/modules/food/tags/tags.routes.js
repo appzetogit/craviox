@@ -20,8 +20,10 @@ tagAdminRoutes.post('/overrides', send((req) => tags.setTagOverride(req.body, re
 tagAdminRoutes.delete('/overrides', send((req) => tags.removeTagOverride({ ...req.query, ...req.body }, req.user?.userId)));
 tagAdminRoutes.post('/recalculate', send(() => tags.runTagEngine()));
 
-/** Restaurant partner: read their tags, set only Recommended. Mounted behind requireRestaurant. */
+/** Restaurant partner: read their tags, set Recommended and their own Bestseller picks. Mounted behind requireRestaurant. */
 export const tagRestaurantRoutes = express.Router();
 tagRestaurantRoutes.get('/', send((req) => tags.getRestaurantTagInsights(req.user?.userId)));
 tagRestaurantRoutes.patch('/dishes/:id/recommended', send((req) =>
     tags.setDishRecommended(req.user?.userId, req.params.id, req.body?.isRecommended)));
+tagRestaurantRoutes.patch('/dishes/:id/bestseller', send((req) =>
+    tags.setDishBestseller(req.user?.userId, req.params.id, req.body?.isBestseller)));

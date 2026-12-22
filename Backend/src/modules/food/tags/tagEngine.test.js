@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { prisma } from '../../../config/prisma.js';
 import {
     getTagSettings, updateTagSettings, runTagEngine, tagWindows, startOfLocalDay,
-    setTagOverride, removeTagOverride, setDishRecommended, decideGroup,
+    setTagOverride, removeTagOverride, setDishRecommended, setDishBestseller, decideGroup,
 } from './tagEngine.service.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -179,6 +179,23 @@ test('a restaurant sets only its own Recommended dishes', async () => {
     const d = await prisma.foodItem.findUnique({ where: { id: S.d1.id }, select: { isRecommended: true, tags: true } });
     assert.equal(d.isRecommended, true);
     assert.deepEqual(d.tags, ['bestseller'], 'recommended does not touch engine tags');
+});
+
+test('a restaurant can mark its own dish Bestseller; an admin can still hide it', async () => {
+    await assert.rejects(setDishBestseller(S.r3.id, S.d2.id, true), /not found/);
+    await setDishBestseller(S.r1.id, S.d2.id, true);
+    assert.deepEqual(await dishTags(S.d2.id), ['bestseller']);
+    await runTagEngine();
+    assert.deepEqual(await dishTags(S.d2.id), ['bestseller'], 'the hourly job keeps the pick');
+
+    await setTagOverride({ entityType: 'dish', entityId: S.d2.id, tag: 'bestseller', active: false }, null);
+    assert.deepEqual(await dishTags(S.d2.id), [], 'admin override wins');
+    await removeTagOverride({ entityType: 'dish', entityId: S.d2.id, tag: 'bestseller' }, null);
+    assert.deepEqual(await dishTags(S.d2.id), ['bestseller']);
+
+    await setDishBestseller(S.r1.id, S.d2.id, false);
+    assert.deepEqual(await dishTags(S.d2.id), [], 'back to the order-based result');
+    assert.equal(await prisma.foodTagHistory.count({ where: { entityId: S.d2.id, source: 'partner' } }), 2);
 });
 
 test('turning automatic off clears automatic tags but keeps overrides', async () => {
