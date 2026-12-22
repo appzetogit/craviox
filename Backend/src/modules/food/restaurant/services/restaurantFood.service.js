@@ -362,9 +362,17 @@ export async function updateRestaurantFood(restaurantId, foodId, body = {}) {
         'name', 'description', 'image', 'images', 'price',
         'foodType', 'categoryId', 'categoryName', 'preparationTime',
     ];
+    // The restaurant app re-sends every field on save, so "present in the
+    // body" is not "changed": only a real change goes back for approval. A
+    // tag-only edit (Bestseller, Spicy) must not hide the dish from customers.
+    // Prisma Decimals compare by value, so 250 and Decimal('250.00') match.
+    const plain = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Number(v) : v ?? '');
+    const changed = (key) => JSON.stringify(plain(update[key])) !== JSON.stringify(plain(existing[key]));
+    const variantKey = (list = []) =>
+        JSON.stringify(list.map((v) => [String(v.name), Number(v.price), Number(v.otherPrice || 0)]));
     const shouldResubmitForApproval =
-        Object.keys(update).some((key) => CRITICAL_APPROVAL_FIELDS.includes(key)) ||
-        nextVariants !== undefined;
+        Object.keys(update).some((key) => CRITICAL_APPROVAL_FIELDS.includes(key) && changed(key)) ||
+        (nextVariants !== undefined && variantKey(nextVariants) !== variantKey(existing.variants));
 
     if (shouldResubmitForApproval) {
         update.approvalStatus = 'pending';

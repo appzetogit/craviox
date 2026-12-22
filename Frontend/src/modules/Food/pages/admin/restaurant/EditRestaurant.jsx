@@ -94,6 +94,7 @@ const normalizeDetailsFormFromRestaurant = (restaurant) => {
       typeof restaurant?.pureVegRestaurant === "boolean"
         ? restaurant.pureVegRestaurant
         : false,
+    highlightBadge: restaurant?.highlightBadge || "",
     ownerName: restaurant?.ownerName || "",
     ownerEmail: restaurant?.ownerEmail || "",
     ownerPhone: restaurant?.ownerPhone || "",
@@ -330,6 +331,7 @@ export default function EditRestaurant() {
       const payload = {
         name: detailsForm.name,
         pureVegRestaurant: detailsForm.pureVegRestaurant === true,
+        highlightBadge: detailsForm.highlightBadge || "",
         ownerName: detailsForm.ownerName,
         ownerEmail: detailsForm.ownerEmail,
         ownerPhone: detailsForm.ownerPhone,
@@ -569,6 +571,32 @@ export default function EditRestaurant() {
                     >
                       No
                     </button>
+                  </div>
+                </div>
+                <div>
+                  <Label>Restaurant tag</Label>
+                  <p className="text-xs text-slate-500 mt-0.5">Shown to customers on this restaurant's card and page.</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {[
+                      ["", "None"],
+                      ["bestseller", "Bestseller"],
+                      ["popular", "Popular"],
+                      ["trending", "Trending"],
+                      ["top_rated", "Top rated"],
+                    ].map(([value, label]) => (
+                      <button
+                        key={value || "none"}
+                        type="button"
+                        onClick={() => setDetailsForm((p) => ({ ...p, highlightBadge: value }))}
+                        className={`px-3 py-1.5 text-xs rounded-full border ${
+                          (detailsForm.highlightBadge || "") === value
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-white text-slate-700 border-slate-300"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
                 </div>
                 <div>
