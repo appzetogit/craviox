@@ -36,6 +36,12 @@ export const adminSidebarMenu = [
         icon: "FolderTree",
         path: "/admin/food/categories",
       },
+      {
+        type: "link",
+        label: "Bestseller Management",
+        icon: "Award",
+        path: "/admin/food/bestsellers",
+      },
     ],
   },
   {
