@@ -33,6 +33,7 @@ import * as driverRegField from '../../delivery/controllers/driverRegistrationFi
 import * as cashbackSettings from '../controllers/cashbackSettings.controller.js';
 import * as membershipController from '../../membership/membership.controller.js';
 import * as restaurantAppBanner from '../controllers/restaurantAppBanner.controller.js';
+import { tagAdminRoutes } from '../../tags/tags.routes.js';
 
 const router = express.Router();
 
@@ -86,7 +87,7 @@ const resolveSectionFromRequest = (path = '', method = '') => {
         path.startsWith('/restaurant-subscriptions') ||
         path.startsWith('/zones')
     ) return 'restaurant_management';
-    if (path.startsWith('/categories') || path.startsWith('/addons') || path.startsWith('/foods')) return 'food_management';
+    if (path.startsWith('/categories') || path.startsWith('/addons') || path.startsWith('/foods') || path.startsWith('/tags')) return 'food_management';
     if (path.startsWith('/offers') || path.startsWith('/memberships') || path.startsWith('/ads')) return 'promotions_management';
     if (path.startsWith('/orders') || path.startsWith('/order-detect-delivery')) return 'order_management';
     if (path.startsWith('/delivery')) return 'delivery_management';
@@ -574,6 +575,7 @@ router.delete('/orders/:orderId', orderController.deleteOrderAdminController);
 router.get('/pages-social-media/:key', getAdminPageController);
 router.put('/pages-social-media/:key', upsertAdminPageController);
 
+router.use('/tags', tagAdminRoutes);
 router.get('/sidebar-badges', adminController.getSidebarBadges);
 router.get('/notifications/fssai-expired', adminController.getExpiredFssaiNotifications);
 

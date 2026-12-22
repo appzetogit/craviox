@@ -6,12 +6,14 @@ import { expireExpiredOffers } from '../src/modules/food/admin/services/admin.se
 import { syncExpiredFssaiNotifications } from '../src/modules/food/restaurant/services/fssaiExpiry.service.js';
 import { runBillingCatchUp } from '../src/modules/food/restaurant/services/subscriptionBilling.service.js';
 import { expireStalledOrders } from '../src/modules/food/orders/services/order-expiry.service.js';
+import { runTagEngine } from '../src/modules/food/tags/tagEngine.service.js';
 import { logger } from '../src/utils/logger.js';
 
 let expireOffersInterval = null;
 let fssaiExpiryInterval = null;
 let subscriptionBillingInterval = null;
 let orderWatchdogInterval = null;
+let tagEngineInterval = null;
 
 const shutdown = async (signal) => {
     logger.info(`${signal} received, stopping scheduled jobs`);
@@ -19,6 +21,7 @@ const shutdown = async (signal) => {
     if (fssaiExpiryInterval) clearInterval(fssaiExpiryInterval);
     if (subscriptionBillingInterval) clearInterval(subscriptionBillingInterval);
     if (orderWatchdogInterval) clearInterval(orderWatchdogInterval);
+    if (tagEngineInterval) clearInterval(tagEngineInterval);
 
     try {
         await disconnectDB();
@@ -86,15 +89,27 @@ const start = async () => {
             }
         };
 
+        // Bestseller / Trending / Top rated. Windows are whole days, so hourly
+        // runs only change results when a day rolls over or an override expires.
+        const runTags = async () => {
+            try {
+                await runTagEngine();
+            } catch (err) {
+                logger.error(`Tag engine error: ${err.message}`);
+            }
+        };
+
         await runExpire();
         await runFssaiExpirySync();
         await runSubscriptionBilling();
         await runOrderWatchdog();
+        await runTags();
 
         expireOffersInterval = setInterval(runExpire, 5 * 60 * 1000);
         fssaiExpiryInterval = setInterval(runFssaiExpirySync, 60 * 60 * 1000);
         subscriptionBillingInterval = setInterval(runSubscriptionBilling, 6 * 60 * 60 * 1000);
         orderWatchdogInterval = setInterval(runOrderWatchdog, 5 * 60 * 1000);
+        tagEngineInterval = setInterval(runTags, 60 * 60 * 1000);
 
         logger.info('Scheduled jobs runner started');
     } catch (err) {

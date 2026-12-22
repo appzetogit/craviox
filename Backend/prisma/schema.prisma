@@ -680,9 +680,13 @@ model FoodRestaurant {
   ownerPhoneLast10         String? @db.VarChar(10)
   primaryContactNumber     String? @db.VarChar(20)
 
-  pureVegRestaurant Boolean @default(false)
-  /// Admin-set customer-facing tag: bestseller | popular | trending | top_rated.
-  highlightBadge    String? @db.VarChar(20)
+  pureVegRestaurant Boolean  @default(false)
+  /// Primary customer-facing tag, derived from [tags] by the tag engine
+  /// (bestseller > top_rated > trending > recommended). Never written directly.
+  highlightBadge    String?  @db.VarChar(20)
+  /// Effective tags (auto + unexpired admin overrides), denormalised by the
+  /// tag engine so listings need no join. Never written directly.
+  tags              String[] @default([])
 
   addressLine1     String?
   addressLine2     String?
@@ -771,12 +775,12 @@ model FoodRestaurant {
   /// Duplicated by FoodRestaurantMenu.sections in Mongo; both kept as-is.
   menuSections Json @default("[]")
 
-  status          ApprovalStatus @default(pending)
-  approvedAt      DateTime?
-  rejectedAt      DateTime?
-  rejectionReason String?
+  status              ApprovalStatus @default(pending)
+  approvedAt          DateTime?
+  rejectedAt          DateTime?
+  rejectionReason     String?
   /// Owner-side profile lock survives a trip back to review (restaurantProfileLock.js).
-  adminManagedProfile Boolean @default(false)
+  adminManagedProfile Boolean        @default(false)
 
   onboardingFeePaid             Boolean   @default(false)
   onboardingFeeAmount           Decimal   @default(0) @db.Decimal(14, 2)
@@ -1654,10 +1658,14 @@ model FoodItem {
   stockResumeAt DateTime?
   stockOffMode  StockOffMode?
 
-  isRecommended   Boolean @default(false)
+  isRecommended   Boolean  @default(false)
   /// Restaurant-set "Spicy" tag, shown and filterable on the customer menu.
-  isSpicy         Boolean @default(false)
-  preparationTime String  @default("")
+  isSpicy         Boolean  @default(false)
+  /// Effective automatic/admin tags (bestseller | trending | top_rated),
+  /// denormalised by the tag engine. Restaurants cannot write this; their own
+  /// manual tag is isRecommended.
+  tags            String[] @default([])
+  preparationTime String   @default("")
 
   approvalStatus  ApprovalStatus @default(approved)
   rejectionReason String         @default("")
@@ -1776,12 +1784,12 @@ model FoodAddon {
 
   // ── grouping rules, so the app can render "Select up to 1 option" sheets ──
   /// Empty = ungrouped; shown under a generic "Add-ons" heading.
-  groupName      String @default("")
+  groupName      String  @default("")
   /// > 0 makes the group mandatory before the item can be added to the cart.
-  groupMinSelect Int    @default(0)
+  groupMinSelect Int     @default(0)
   /// 1 renders radio buttons, >1 renders checkboxes capped at this count.
-  groupMaxSelect Int    @default(1)
-  groupSortOrder Int    @default(0)
+  groupMaxSelect Int     @default(1)
+  groupSortOrder Int     @default(0)
   /// Pre-selected option in its group (one per single-select group).
   isDefault      Boolean @default(false)
   /// Option display order within its group.
@@ -2241,6 +2249,7 @@ model FoodAppStatus {
 
   @@map("food_app_status")
 }
+
 /// Job openings on craviox.com/careers, managed from the admin panel.
 model CareerJob {
   id String @id @default(dbgenerated("encode(gen_random_bytes(12), 'hex')")) @db.VarChar(24)
@@ -2404,7 +2413,6 @@ model PosEventLog {
   @@index([ok, createdAt(sort: Desc)])
   @@map("pos_event_logs")
 }
-
 
 model FoodPageContent {
   id String @id @default(dbgenerated("encode(gen_random_bytes(12), 'hex')")) @db.VarChar(24)
@@ -3580,30 +3588,30 @@ model FoodMembershipPlan {
   durationDays  Int     @default(30)
 
   // ── perks ──
-  freeDelivery          Boolean @default(true)
+  freeDelivery         Boolean         @default(true)
   /// Subtotal needed for free delivery. 0 = any order.
-  freeDeliveryMinOrder  Decimal @default(0) @db.Decimal(14, 2)
+  freeDeliveryMinOrder Decimal         @default(0) @db.Decimal(14, 2)
   /// Free delivery only within this distance. 0 = no limit.
-  freeDeliveryMaxKm     Decimal @default(0) @db.Decimal(8, 2)
+  freeDeliveryMaxKm    Decimal         @default(0) @db.Decimal(8, 2)
   /// Extra % off the item subtotal, on top of coupons.
-  extraDiscountPercent  Decimal @default(0) @db.Decimal(5, 2)
+  extraDiscountPercent Decimal         @default(0) @db.Decimal(5, 2)
   /// Cap per order in rupees. 0 = uncapped.
-  maxDiscountPerOrder   Decimal @default(0) @db.Decimal(14, 2)
+  maxDiscountPerOrder  Decimal         @default(0) @db.Decimal(14, 2)
   /// Subtotal needed for the extra discount. 0 = any order.
-  discountMinOrder      Decimal @default(0) @db.Decimal(14, 2)
+  discountMinOrder     Decimal         @default(0) @db.Decimal(14, 2)
   /// false → the extra discount is skipped when a coupon is applied.
-  stackWithCoupons      Boolean @default(true)
-  waivePlatformFee      Boolean @default(false)
+  stackWithCoupons     Boolean         @default(true)
+  waivePlatformFee     Boolean         @default(false)
   /// No quick-delivery / peak surcharge.
-  waiveSurge            Boolean @default(false)
+  waiveSurge           Boolean         @default(false)
   /// % of subtotal credited to the wallet on delivery.
-  cashbackPercent       Decimal @default(0) @db.Decimal(5, 2)
-  maxCashbackPerOrder   Decimal @default(0) @db.Decimal(14, 2)
+  cashbackPercent      Decimal         @default(0) @db.Decimal(5, 2)
+  maxCashbackPerOrder  Decimal         @default(0) @db.Decimal(14, 2)
   /// all → every restaurant; selected → only `restaurantIds` (partner restaurants).
-  restaurantScope       RestaurantScope @default(all)
-  restaurantIds         String[]
+  restaurantScope      RestaurantScope @default(all)
+  restaurantIds        String[]
   /// Free-text perk bullets shown on the plan card ("Priority support", ...).
-  extraPerks            String[]
+  extraPerks           String[]
 
   isActive   Boolean @default(true)
   isFeatured Boolean @default(false)
@@ -3626,18 +3634,18 @@ model FoodUserMembership {
   userId String @db.VarChar(24)
   planId String @db.VarChar(24)
 
-  planName     String           @db.VarChar(64)
-  perks        Json
-  pricePaid    Decimal          @default(0) @db.Decimal(14, 2)
-  source       MembershipSource @default(razorpay)
-  status       MembershipStatus @default(active)
-  startsAt     DateTime
-  expiresAt    DateTime
+  planName   String           @db.VarChar(64)
+  perks      Json
+  pricePaid  Decimal          @default(0) @db.Decimal(14, 2)
+  source     MembershipSource @default(razorpay)
+  status     MembershipStatus @default(active)
+  startsAt   DateTime
+  expiresAt  DateTime
   /// Gateway order id / wallet txn key — unique so a replayed verify cannot
   /// activate twice.
-  paymentRef   String?          @unique @db.VarChar(128)
-  grantedBy    String?          @db.VarChar(24)
-  note         String           @default("")
+  paymentRef String?          @unique @db.VarChar(128)
+  grantedBy  String?          @db.VarChar(24)
+  note       String           @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3688,8 +3696,8 @@ model FoodRestaurantAd {
   endDate   DateTime
   days      Int
 
-  dailyBudget Decimal @db.Decimal(14, 2)
-  totalAmount Decimal @db.Decimal(14, 2)
+  dailyBudget   Decimal @db.Decimal(14, 2)
+  totalAmount   Decimal @db.Decimal(14, 2)
   /// What the restaurant is actually charged: totalAmount once approved, the
   /// days that ran if stopped early, 0 if rejected or cancelled. Postpaid
   /// charges come off the restaurant's payout balance.
@@ -3702,8 +3710,8 @@ model FoodRestaurantAd {
   refundedAmount    Decimal         @default(0) @db.Decimal(14, 2)
   refundId          String?
 
-  status          AdStatus @default(awaiting_payment)
-  rejectionReason String   @default("")
+  status          AdStatus  @default(awaiting_payment)
+  rejectionReason String    @default("")
   approvedAt      DateTime?
   rejectedAt      DateTime?
   stoppedAt       DateTime?
@@ -3725,4 +3733,83 @@ model FoodRestaurantAd {
   @@index([status, startDate, endDate])
   @@index([restaurantId, createdAt])
   @@map("food_restaurant_ads")
+}
+
+/// Singleton configuration for the tag engine (Bestseller / Trending / Top rated).
+model FoodTagSettings {
+  id                          String    @id @default("default") @db.VarChar(24)
+  autoEnabled                 Boolean   @default(true)
+  /// Windows end at the start of today in this zone, so a run at 00:05 and one
+  /// at 23:55 count the same whole days.
+  timezone                    String    @default("Asia/Kolkata") @db.VarChar(40)
+  shortWindowDays             Int       @default(7)
+  longWindowDays              Int       @default(30)
+  /// A customer's orders beyond this count in a window add nothing, so one
+  /// account cannot order a kitchen into the Bestseller list.
+  maxOrdersPerCustomer        Int       @default(3)
+  restaurantMinOrders         Int       @default(20)
+  restaurantTopN              Int       @default(10)
+  dishMinOrders               Int       @default(10)
+  dishTopN                    Int       @default(3)
+  trendingMinGrowthPct        Int       @default(50)
+  trendingMinRecentOrders     Int       @default(10)
+  dishTrendingMinRecentOrders Int       @default(5)
+  topRatedMinRating           Decimal   @default(4.3) @db.Decimal(2, 1)
+  topRatedMinReviews          Int       @default(20)
+  dishTopRatedMinReviews      Int       @default(10)
+  weights                     Json      @default("{\"orders7\": 0.25, \"orders30\": 0.25, \"rating\": 0.15, \"repeat\": 0.1, \"completion\": 0.1, \"cancellation\": 0.1, \"growth\": 0.05}")
+  lastRunAt                   DateTime?
+  lastRunSummary              Json      @default("{}")
+  updatedAt                   DateTime  @updatedAt
+
+  @@map("food_tag_settings")
+}
+
+/// One row per (entity, tag, source). `auto` rows are owned by the scheduled
+/// job; `manual` rows are admin overrides and win until they expire or are
+/// removed. A manual row with active=false is a forced removal.
+model FoodTagAssignment {
+  id           String    @id @default(dbgenerated("encode(gen_random_bytes(12), 'hex')")) @db.VarChar(24)
+  entityType   String    @db.VarChar(12)
+  entityId     String    @db.VarChar(24)
+  restaurantId String    @db.VarChar(24)
+  zoneId       String?   @db.VarChar(24)
+  tag          String    @db.VarChar(20)
+  source       String    @db.VarChar(8)
+  active       Boolean
+  score        Float     @default(0)
+  rank         Int?
+  stats        Json      @default("{}")
+  reason       String    @default("")
+  expiresAt    DateTime?
+  actorId      String?   @db.VarChar(24)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([entityType, entityId, tag, source])
+  @@index([entityType, tag, active])
+  @@index([restaurantId])
+  @@index([zoneId])
+  @@index([source, expiresAt])
+  @@map("food_tag_assignments")
+}
+
+/// Append-only audit of every tag change, automatic or manual.
+model FoodTagHistory {
+  id           String   @id @default(dbgenerated("encode(gen_random_bytes(12), 'hex')")) @db.VarChar(24)
+  entityType   String   @db.VarChar(12)
+  entityId     String   @db.VarChar(24)
+  restaurantId String   @db.VarChar(24)
+  tag          String   @db.VarChar(20)
+  source       String   @db.VarChar(8)
+  action       String   @db.VarChar(20)
+  score        Float?
+  reason       String   @default("")
+  actorId      String?  @db.VarChar(24)
+  createdAt    DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@index([restaurantId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("food_tag_history")
 }

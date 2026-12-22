@@ -3,7 +3,6 @@ import { isId } from '../../../../utils/helpers.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
 
 /** Restaurant tags the admin can set; the user app knows how to draw each. */
-const RESTAURANT_BADGES = ['bestseller', 'popular', 'trending', 'top_rated'];
 import { fromRestaurantLocation, toRestaurant } from '../../restaurant/restaurant.mapper.js';
 import {
     DAY_NAMES,
@@ -113,15 +112,6 @@ export async function updateRestaurantById(id, body = {}) {
 
     if (body.pureVegRestaurant !== undefined) {
         data.pureVegRestaurant = parseBooleanLike(body.pureVegRestaurant, 'pureVegRestaurant');
-    }
-
-    // Admin-only tag shown on the restaurant's card and page; '' clears it.
-    if (body.highlightBadge !== undefined) {
-        const badge = toStr(body.highlightBadge).toLowerCase();
-        if (badge && !RESTAURANT_BADGES.includes(badge)) {
-            throw new ValidationError(`highlightBadge must be one of: ${RESTAURANT_BADGES.join(', ')}`);
-        }
-        data.highlightBadge = badge || null;
     }
 
     if (body.isAcceptingOrders !== undefined) {

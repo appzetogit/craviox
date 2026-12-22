@@ -98,6 +98,8 @@ const buildMenuFromFoods = async (foods = []) => {
             isRecommended: food.isRecommended === true,
             isSpicy: food.isSpicy === true,
             isHighlyReordered: reordered.has(String(food.id)),
+            // Engine-owned: bestseller / trending / top_rated (Recommended is isRecommended).
+            tags: Array.isArray(food.tags) ? food.tags : [],
             rating: Number(food.rating) || 0,
             totalRatings: Number(food.totalRatings) || 0,
             createdAt: food.createdAt,

@@ -12,6 +12,7 @@ const RESTAURANT_SEARCH_SELECT = {
     offer: true, featuredDish: true, featuredPrice: true,
     rating: true, totalRatings: true, isAcceptingOrders: true,
     status: true, pureVegRestaurant: true, createdAt: true,
+    tags: true, highlightBadge: true,
     zoneId: true, area: true, city: true,
     latitude: true, longitude: true, formattedAddress: true,
     addressLine1: true, addressLine2: true, state: true, pincode: true, landmark: true,
