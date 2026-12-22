@@ -2,8 +2,10 @@ import ExcelJS from 'exceljs';
 import { prisma } from '../../../../config/prisma.js';
 import { isId } from '../../../../utils/helpers.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
-import { categoryAllowsFoodType, normalizeFoodTypeForCategory } from '../../shared/categoryWorkflow.js';
-import { toFoodTypeColumn } from '../../shared/foodType.util.js';
+import { categoryAllowsFoodType } from '../../shared/categoryWorkflow.js';
+// The column keeps its old 'Veg/Non-Veg' name so templates people already
+// downloaded still upload; its dropdown also offers Egg.
+import { toFoodTypeColumn, fromFoodTypeColumn } from '../../shared/foodType.util.js';
 import { dropMenuCache } from '../../shared/menuCache.util.js';
 import { syncFoodVariants } from '../../admin/services/foodVariant.service.js';
 import { isHostedUploadUrl, saveImageFromUrl } from '../../../../services/storage.service.js';
@@ -99,7 +101,7 @@ export async function generateBulkMenuTemplate() {
         sheet.getCell(`E${i}`).dataValidation = {
             type: 'list',
             allowBlank: false,
-            formulae: ['"Veg,Non-Veg"']
+            formulae: ['"Veg,Egg,Non-Veg"']
         };
 
         // Recommended Dropdown
@@ -354,7 +356,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                 return;
             }
 
-            const foodType = normalizeFoodTypeForCategory(data.foodType);
+            const foodType = fromFoodTypeColumn(data.foodType);
             const scope = String(category.foodTypeScope || 'Both').trim();
             if (!categoryAllowsFoodType(scope, foodType)) {
                 fail(

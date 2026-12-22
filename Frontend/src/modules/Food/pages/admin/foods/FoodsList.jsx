@@ -552,7 +552,9 @@ export default function FoodsList() {
         description: foodForm.description.trim(),
         image: imageUrl,
         images: imageUrls,
-        foodType: foodForm.foodType === "Veg" ? "Veg" : "Non-Veg",
+        foodType: ["Veg", "Egg"].includes(foodForm.foodType) ? foodForm.foodType : "Non-Veg",
+        // Tells the server this form knows Egg, so Non-Veg here is meant.
+        foodTypeAware: true,
         isAvailable: foodForm.isAvailable !== false,
         preparationTime: String(foodForm.preparationTime || "").trim(),
       }
@@ -1250,6 +1252,7 @@ export default function FoodsList() {
                   className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white"
                 >
                   <option value="Veg">Veg</option>
+                  <option value="Egg">Egg</option>
                   <option value="Non-Veg">Non-Veg</option>
                 </select>
               </div>

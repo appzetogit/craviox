@@ -246,6 +246,7 @@ enum ServiceAccess {
 enum FoodType {
   Veg
   NonVeg @map("Non-Veg")
+  Egg
 }
 
 enum AddonFoodType {

@@ -100,6 +100,7 @@ import { listBannersForRestaurantAppController } from '../../admin/controllers/r
 import { cacheResponse, invalidateCache } from '../../../../middleware/cache.js';
 import { posMenuLock } from '../../../pos/petpooja/petpooja.routes.js';
 import { tagRestaurantRoutes } from '../../tags/tags.routes.js';
+import { FOOD_TYPES } from '../../shared/foodType.util.js';
 
 const router = express.Router();
 
@@ -156,6 +157,9 @@ router.get('/restaurants/:id/outlet-timings', cacheResponse(600, 'restaurant_tim
 router.get('/offers', optionalAuth, listPublicOffersController);
 // Public: categories list (zone-aware; returns zone categories + global)
 router.get('/categories/public', cacheResponse(600, 'categories'), listCategoriesController);
+// Food types a dish can have, so the restaurant app can offer a new one
+// without an app update.
+router.get('/food-types', (req, res) => res.json({ success: true, message: 'OK', data: { foodTypes: FOOD_TYPES } }));
 
 // Restaurant dashboard/profile (Bearer token + RESTAURANT role)
 router.get('/current', authMiddleware, requireRestaurant, getCurrentRestaurantController);

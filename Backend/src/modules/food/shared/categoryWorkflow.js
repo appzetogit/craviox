@@ -46,6 +46,7 @@ export const PURE_VEG_CATEGORY_SCOPES = ['Veg', 'Both'];
 export const pureVegAllowsCategoryScope = (scope) =>
     PURE_VEG_CATEGORY_SCOPES.includes(String(scope || '').trim());
 
+/** A category's diet only knows Veg and Non-Veg; an egg dish belongs with Non-Veg. */
 export const normalizeFoodTypeForCategory = (value) =>
     String(value || '').trim() === 'Veg' ? 'Veg' : 'Non-Veg';
 

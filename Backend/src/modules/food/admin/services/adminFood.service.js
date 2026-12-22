@@ -1,5 +1,5 @@
 import { prisma } from '../../../../config/prisma.js';
-import { toFoodTypeColumn, fromFoodTypeColumn } from '../../shared/foodType.util.js';
+import { toFoodTypeColumn, fromFoodTypeColumn, nextFoodType } from '../../shared/foodType.util.js';
 import { dropMenuCache } from '../../shared/menuCache.util.js';
 import { isId } from '../../../../utils/helpers.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
@@ -215,7 +215,7 @@ export async function createFood(body = {}) {
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     if (!name) throw new ValidationError('Food name is required');
 
-    const foodType = body.foodType === 'Veg' ? 'Veg' : 'Non-Veg';
+    const foodType = fromFoodTypeColumn(body.foodType);
     if (restaurant.pureVegRestaurant === true && foodType !== 'Veg') {
         throw new ValidationError('Pure veg restaurants can only use veg foods');
     }
@@ -280,10 +280,7 @@ export async function updateFood(id, body = {}) {
     if (body.name !== undefined) data.name = String(body.name || '').trim();
     if (body.description !== undefined) data.description = String(body.description || '').trim();
 
-    const targetFoodType =
-        body.foodType !== undefined
-            ? body.foodType === 'Veg' ? 'Veg' : 'Non-Veg'
-            : fromFoodTypeColumn(existing.foodType);
+    const targetFoodType = nextFoodType(body, existing.foodType);
 
     if (restaurant.pureVegRestaurant === true && targetFoodType !== 'Veg') {
         throw new ValidationError('Pure veg restaurants can only use veg foods');

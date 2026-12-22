@@ -235,7 +235,7 @@ export async function updateRestaurantCategory(restaurantId, id, body = {}) {
                 : await prisma.foodItem.count({
                     where: {
                         categoryId: existing.id,
-                        foodType: nextFoodTypeScope === 'Veg' ? 'NonVeg' : 'Veg',
+                        foodType: nextFoodTypeScope === 'Veg' ? { in: ['NonVeg', 'Egg'] } : 'Veg',
                     },
                 });
         if (incompatibleFoods > 0) {

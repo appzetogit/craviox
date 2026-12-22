@@ -2,6 +2,7 @@ import { logger } from '../../../../utils/logger.js';
 import { prisma } from '../../../../config/prisma.js';
 import {
     toFoodTypeColumn,
+    nextFoodType,
     fromFoodTypeColumn as normalizeFoodType,
 } from '../../shared/foodType.util.js';
 import { isId } from '../../../../utils/helpers.js';
@@ -336,10 +337,7 @@ export async function updateRestaurantFood(restaurantId, foodId, body = {}) {
     if (body.isRecommended !== undefined) update.isRecommended = body.isRecommended === true;
     if (body.isSpicy !== undefined) update.isSpicy = body.isSpicy === true;
 
-    const targetFoodType =
-        body.foodType !== undefined
-            ? normalizeFoodType(body.foodType)
-            : normalizeFoodType(existing.foodType === 'NonVeg' ? 'Non-Veg' : existing.foodType);
+    const targetFoodType = nextFoodType(body, existing.foodType);
     if (body.foodType !== undefined) update.foodType = toFoodTypeColumn(targetFoodType);
 
     if (
