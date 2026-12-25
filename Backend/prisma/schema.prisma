@@ -681,6 +681,8 @@ model FoodRestaurant {
   primaryContactNumber     String? @db.VarChar(20)
 
   pureVegRestaurant Boolean @default(false)
+  /// Admin-set customer-facing tag: bestseller | popular | trending | top_rated.
+  highlightBadge    String? @db.VarChar(20)
 
   addressLine1     String?
   addressLine2     String?
