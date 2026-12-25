@@ -572,6 +572,16 @@ export default function EditRestaurant() {
                   </div>
                 </div>
                 <div>
+                  <Label>Restaurant tag</Label>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Bestseller, Trending and Top rated are set automatically from orders.{" "}
+                    <a href="/admin/food/bestsellers" className="underline">
+                      Override them in Bestseller management
+                    </a>
+                    .
+                  </p>
+                </div>
+                <div>
                   <Label>Primary Email</Label>
                   <Input value={detailsForm.email} onChange={(e) => setDetailsForm((p) => ({ ...p, email: e.target.value }))} />
                 </div>

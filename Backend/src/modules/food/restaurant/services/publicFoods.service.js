@@ -32,7 +32,7 @@ export async function listPublicFoods(query = {}) {
         },
         select: {
             id: true, restaurantName: true, zoneId: true, profileImage: true,
-            rating: true, totalRatings: true,
+            rating: true, totalRatings: true, tags: true,
             estimatedDeliveryTime: true, estimatedDeliveryTimeMinutes: true,
             latitude: true, longitude: true,
             coverImages: true, menuImages: true,
@@ -108,6 +108,9 @@ export async function listPublicFoods(query = {}) {
                 isAvailable: food.isAvailable !== false,
                 preparationTime: food.preparationTime || '',
                 approvalStatus: food.approvalStatus || 'approved',
+                isRecommended: food.isRecommended === true,
+                tags: Array.isArray(food.tags) ? food.tags : [],
+                restaurantTags: restaurant?.tags || [],
             };
         })
         .filter((food) => {

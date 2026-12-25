@@ -742,6 +742,17 @@ export const adminAPI = {
   /** Get single restaurant by id (full details for View Details modal). */
   getRestaurantById: (id) =>
     apiClient.get(`/food/admin/restaurants/${id}`, { contextModule: "admin" }),
+  /** Bestseller management: automatic tags, overrides, history, settings. */
+  getTagSettings: () => apiClient.get("/food/admin/tags/settings", { contextModule: "admin" }),
+  updateTagSettings: (body) => apiClient.put("/food/admin/tags/settings", body, { contextModule: "admin" }),
+  getTagRestaurants: (params = {}) =>
+    apiClient.get("/food/admin/tags/restaurants", { params, contextModule: "admin" }),
+  getTagDishes: (params = {}) => apiClient.get("/food/admin/tags/dishes", { params, contextModule: "admin" }),
+  getTagHistory: (params = {}) => apiClient.get("/food/admin/tags/history", { params, contextModule: "admin" }),
+  setTagOverride: (body) => apiClient.post("/food/admin/tags/overrides", body, { contextModule: "admin" }),
+  removeTagOverride: (body) =>
+    apiClient.delete("/food/admin/tags/overrides", { data: body, contextModule: "admin" }),
+  recalculateTags: () => apiClient.post("/food/admin/tags/recalculate", {}, { contextModule: "admin" }),
   /** Set a restaurant's email/mobile + password login. Signs it out everywhere. */
   setRestaurantLoginPassword: (id, newPassword) =>
     apiClient.put(

@@ -9,6 +9,30 @@ import {
 import { restoreExpiredFoodAvailability } from './foodAvailability.service.js';
 import { findApprovedRestaurant } from './restaurantLookup.helper.js';
 
+/** Customers who ordered a dish on at least this many separate delivered orders count as repeat buyers. */
+const REORDER_MIN_ORDERS = 2;
+/** A dish is "Highly reordered" once this many different customers came back for it. */
+// ponytail: fixed thresholds suit a young catalogue; make them relative to
+// the restaurant's order volume once kitchens have hundreds of orders.
+const HIGHLY_REORDERED_MIN_CUSTOMERS = 2;
+
+/** Dish ids that enough customers ordered again, from delivered orders only. */
+const highlyReorderedIds = async (itemIds = []) => {
+    if (!itemIds.length) return new Set();
+    const rows = await prisma.$queryRaw`
+        SELECT "itemId" FROM (
+            SELECT oi."itemId", o."userId"
+            FROM food_order_items oi
+            JOIN food_orders o ON o.id = oi."orderId"
+            WHERE oi."itemId" = ANY(${itemIds}) AND o."orderStatus" = 'delivered'
+            GROUP BY oi."itemId", o."userId"
+            HAVING COUNT(DISTINCT o.id) >= ${REORDER_MIN_ORDERS}
+        ) repeat_buyers
+        GROUP BY "itemId"
+        HAVING COUNT(*) >= ${HIGHLY_REORDERED_MIN_CUSTOMERS}`;
+    return new Set(rows.map((r) => String(r.itemId)));
+};
+
 const buildMenuFromFoods = async (foods = []) => {
     const categoryIds = [
         ...new Set((foods || []).map((f) => (f?.categoryId ? String(f.categoryId) : '')).filter(isId)),
@@ -21,6 +45,7 @@ const buildMenuFromFoods = async (foods = []) => {
         })
         : [];
     const categoryMap = new Map(categoryDocs.map((doc) => [doc.id, doc]));
+    const reordered = await highlyReorderedIds((foods || []).map((f) => String(f.id)));
 
     const byCategory = new Map();
     for (const food of foods) {
@@ -69,6 +94,14 @@ const buildMenuFromFoods = async (foods = []) => {
             approvedAt: food.approvedAt,
             rejectedAt: food.rejectedAt,
             preparationTime: food.preparationTime || '',
+            // Tags the customer menu shows and filters on.
+            isRecommended: food.isRecommended === true,
+            isSpicy: food.isSpicy === true,
+            isHighlyReordered: reordered.has(String(food.id)),
+            // Engine-owned: bestseller / trending / top_rated (Recommended is isRecommended).
+            tags: Array.isArray(food.tags) ? food.tags : [],
+            rating: Number(food.rating) || 0,
+            totalRatings: Number(food.totalRatings) || 0,
             createdAt: food.createdAt,
             updatedAt: food.updatedAt,
         });

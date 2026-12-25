@@ -1,6 +1,8 @@
 import { prisma } from '../../../../config/prisma.js';
 import { isId } from '../../../../utils/helpers.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
+
+/** Restaurant tags the admin can set; the user app knows how to draw each. */
 import { fromRestaurantLocation, toRestaurant } from '../../restaurant/restaurant.mapper.js';
 import {
     DAY_NAMES,

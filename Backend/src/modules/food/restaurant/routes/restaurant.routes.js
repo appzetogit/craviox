@@ -99,6 +99,7 @@ import { listBannersForRestaurantAppController } from '../../admin/controllers/r
 
 import { cacheResponse, invalidateCache } from '../../../../middleware/cache.js';
 import { posMenuLock } from '../../../pos/petpooja/petpooja.routes.js';
+import { tagRestaurantRoutes } from '../../tags/tags.routes.js';
 
 const router = express.Router();
 
@@ -182,6 +183,8 @@ router.patch('/dining-settings', authMiddleware, requireRestaurant, async (req, 
     await invalidateCache('restaurants:*');
     next();
 }, updateCurrentRestaurantDiningSettingsController);
+
+router.use('/tags', authMiddleware, requireRestaurant, tagRestaurantRoutes);
 
 router.get('/outlet-timings', authMiddleware, requireRestaurant, getCurrentRestaurantOutletTimingsController);
 router.put('/outlet-timings', authMiddleware, requireRestaurant, upsertCurrentRestaurantOutletTimingsController);

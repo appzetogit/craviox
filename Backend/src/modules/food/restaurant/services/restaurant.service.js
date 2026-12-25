@@ -1640,7 +1640,7 @@ const PUBLIC_CARD_SELECT = {
     estimatedDeliveryTime: true, estimatedDeliveryTimeMinutes: true,
     offer: true, featuredDish: true, featuredPrice: true,
     rating: true, totalRatings: true, isAcceptingOrders: true, status: true,
-    pureVegRestaurant: true, createdAt: true,
+    pureVegRestaurant: true, highlightBadge: true, tags: true, createdAt: true,
     openingTime: true, closingTime: true, openDays: true,
     latitude: true, longitude: true, formattedAddress: true,
     addressLine1: true, addressLine2: true, state: true, pincode: true, landmark: true,
